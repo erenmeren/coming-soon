@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coming soon</title>
+<meta name="description" content="Coming soon.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Crect width='9' height='9' fill='%23000'/%3E%3Cpath fill='%23d5fa58' d='M1 2h7v5H7V3H5v4H4V3H2v4H1z'/%3E%3C/svg%3E">
+<style>
+html,body{margin:0;height:100%;background:#000}
+body{display:grid;place-items:center;overflow:hidden}
+/* no-JS fallback: the canvas paints over it once the script runs */
+h1{margin:0 24px;font:800 clamp(32px,9vw,112px)/1.05 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;text-transform:uppercase;background:linear-gradient(90deg,#ff4a3d,#ff8c1a,#ffd23f,#d5fa58,#22e3c4,#2f7bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+canvas{position:fixed;left:0;top:0}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.6))}
+.pause{position:fixed;right:16px;bottom:16px;z-index:1;box-sizing:border-box;width:44px;height:44px;padding:0;border:2px solid #fff3d6;background:#000;color:#fff3d6;opacity:.5;cursor:pointer}
+.pause:hover,.pause:focus-visible{opacity:1}
+.pause:focus-visible{outline:2px solid #d5fa58;outline-offset:3px}
+.pause::before{content:"";position:absolute;left:13px;top:12px;width:14px;height:16px;background:linear-gradient(90deg,currentColor 5px,transparent 5px 9px,currentColor 9px)}
+.pause[aria-pressed=true]::before{left:15px;width:12px;background:currentColor;clip-path:polygon(0 0,4px 0,4px 2px,8px 2px,8px 4px,12px 4px,12px 12px,8px 12px,8px 14px,4px 14px,4px 16px,0 16px)}
+</style>
+</head>
+<body>
+<h1>Coming soon</h1>
+<canvas aria-hidden="true"></canvas>
+<button class="pause" type="button" aria-label="Pause animation" aria-pressed="false" hidden></button>
+<script>
+const P = {red: '#ff4a3d', orange: '#ff8c1a', gold: '#ffd23f', lime: '#d5fa58', teal: '#22e3c4', blue: '#2f7bff', cream: '#fff3d6'};
+// 7-row pixel font, '#' = lit
+const FONT = {
+  C: '.#####./##...##/##...../##...../##...../##...##/.#####.',
+  O: '.#####./##...##/##...##/##...##/##...##/##...##/.#####.',
+  M: '##...##/###.###/#######/##.#.##/##...##/##...##/##...##',
+  I: '######/..##../..##../..##../..##../..##../######',
+  N: '##...##/###..##/####.##/##.####/##..###/##...##/##...##',
+  G: '.#####./##...##/##...../##..###/##...##/##...##/.#####.',
+  S: '.#####./##...##/##...../.#####./.....##/##...##/.#####.',
+  P: '######./##...##/##...##/######./##...../##...../##.....',
+  L: '##..../##..../##..../##..../##..../##..../######',
+  E: '######/##..../##..../#####./##..../##..../######',
+  A: '.#####./##...##/##...##/#######/##...##/##...##/##...##',
+  T: '######/..##../..##../..##../..##../..##../..##..',
+  D: '######./##...##/##...##/##...##/##...##/##...##/######.',
+  B: '######./##...##/##...##/######./##...##/##...##/######.',
+  Y: '##..##/##..##/##..##/.####./..##../..##../..##..',
+  m: '......../......../#######./##.##.##/##.##.##/##.##.##/##.##.##',
+  a: '....../....../.####./....##/.#####/##..##/.#####',
+  r: '....../....../##.###/####../##..../##..../##....',
+  t: '.##../.##../#####/.##../.##../.##../..###',
+  u: '....../....../##..##/##..##/##..##/##..##/.#####',
+  s: '....../....../.#####/##..../.####./....##/#####.',
+  '.': '../../../../../##/##',
+  ' ': '.../.../.../.../.../.../...'
+};
+const GL = {};
+for (const k in FONT) {
+  const rows = FONT[k].split('/');
+  console.assert(rows.length === 7 && rows.every(r => r.length === rows[0].length), 'glyph ' + k);
+  GL[k] = {w: rows[0].length, px: []};
+  rows.forEach((r, y) => [...r].forEach((c, x) => c === '#' && GL[k].px.push([x, y])));
+}
+const textW = s => [...s].reduce((w, ch) => w + GL[ch].w + 1, -1);
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, p) => { const A = hex(a), B = hex(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * p).toString(16).padStart(2, '0')).join(''); };
+function seeded(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+const cv = document.querySelector('canvas'), g = cv.getContext('2d');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let clock = +new URLSearchParams(location.search).get('t') || 0; // preview hook: ?t=3 paints the frame at 3 s and holds it
+let paused = still || clock > 0, last = 0, W, H, u, ox, oy;
+const cell = (x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(ox + x * u, oy + y * u, w * u, h * u); };
+
+// ---- scene: arcade attract screen ----
+const BRAND = 'maratus.', STAND = 'PLEASE STAND BY', TYPE_AT = .7, TYPE_STEP = .13, BLINK_AT = 2.4;
+// 14 cell rows per title line: gold on top, red at the foot
+const STOPS = ['#ffe27a', '#ffd23f', '#ff8c1a', '#ff4a3d', '#ff2f6a'];
+const ROWS = Array.from({length: 14}, (_, i) => { const p = i / 13 * (STOPS.length - 1), k = Math.min(STOPS.length - 2, p | 0), c = mix(STOPS[k], STOPS[k + 1], p - k); return [c, mix(c, '#ffffff', .6)]; }); // [face, glint]
+const STAR = [P.cream, P.teal, P.blue, P.gold, P.red, P.lime];
+let lines, topY, titleTop, titleW, titleH, stars, span, scan;
+
+function layout() {
+  lines = W > H ? ['COMING SOON'] : ['COMING', 'SOON'];
+  titleW = Math.max(...lines.map(textW)) * 2;
+  titleH = lines.length * 14 + (lines.length - 1) * 5;
+  const total = 7 + 8 + titleH + 10 + 7;
+  u = Math.max(1, Math.floor(Math.min(W * .74 / titleW, W * .9 / textW(STAND), H * .78 / total)));
+  ox = W >> 1; oy = H >> 1;
+  topY = -(total >> 1); titleTop = topY + 15;
+  const lw = Math.ceil(W / u) + 2, lh = Math.ceil(H / u) + 2, rnd = seeded(7);
+  span = [lw, lh];
+  stars = Array.from({length: Math.min(420, lw * lh / 120 | 0)}, () => {
+    const z = rnd() < .12 ? 2 : rnd() < .45 ? 1 : 0, c = STAR[rnd() * STAR.length | 0];
+    return {x: rnd() * lw, y: rnd() * lh | 0, z, c: z === 2 ? c : mix(c, '#000000', z ? .5 : .78), hi: mix(c, P.cream, .4), ph: rnd() * 6.28};
+  });
+  scan = document.createElement('canvas'); scan.width = 1; scan.height = 3;
+  const s = scan.getContext('2d'); s.fillStyle = 'rgba(0,0,0,.34)'; s.fillRect(0, 2, 1, 1);
+  scan = g.createPattern(scan, 'repeat');
+}
+
+function draw(t) {
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  const [lw, lh] = span, x0 = -(lw >> 1), y0 = -(lh >> 1);
+  for (const s of stars) {
+    const x = x0 + Math.floor(((s.x - (still ? 0 : t * [1.5, 3.5, 7][s.z])) % lw + lw) % lw), y = y0 + s.y;
+    const bright = !still && Math.sin(t * (1.2 + s.z) + s.ph) > .82;
+    cell(x, y, bright ? s.hi : s.c);
+    if (bright && s.z === 2) { cell(x - 1, y, s.c); cell(x + 1, y, s.c); cell(x, y - 1, s.c); cell(x, y + 1, s.c); }
+  }
+
+  if (still || t > .3) { // the wordmark
+    let x = -(textW(BRAND) >> 1);
+    for (const ch of BRAND) { for (const [fx, fy] of GL[ch].px) cell(x + fx, topY + fy, ch === '.' ? P.lime : P.cream); x += GL[ch].w + 1; }
+  }
+
+  const glint = still ? -1e9 : (t - 2.6) % 3.8, gpos = glint >= 0 && glint < .7 ? glint / .7 * (titleW + titleH + 12) - titleH - 6 : -1e9;
+  let i = 0, cursor = null;
+  lines.forEach((line, li) => {
+    const lx = -(textW(line) * 2 >> 1), ly = titleTop + li * 19;
+    let x = lx;
+    for (const ch of line) {
+      const at = TYPE_AT + i++ * TYPE_STEP;
+      if (still || t >= at) {
+        const p = still ? 1 : Math.min(1, (t - at) / .22), y = ly - Math.round(9 * (1 - p) ** 3);
+        for (const [fx, fy] of GL[ch].px) cell(x + fx * 2 + 2, y + fy * 2 + 2, '#14307a', 2, 2);
+        for (const [fx, fy] of GL[ch].px) cell(x + fx * 2 + 1, y + fy * 2 + 1, P.blue, 2, 2);
+        for (const [fx, fy] of GL[ch].px) for (let r = 0; r < 2; r++) {
+          const cx = x + fx * 2, cy = y + fy * 2 + r, d = (cx - (-(titleW >> 1))) - (cy - titleTop) - gpos;
+          cell(cx, cy, ROWS[fy * 2 + r][d >= 0 && d < 3 ? 1 : 0], 2, 1);
+        }
+      } else if (!cursor) cursor = [x, ly];
+      x += (GL[ch].w + 1) * 2;
+    }
+  });
+  if (cursor && t > TYPE_AT - .4 && (t * 4 | 0) % 2 === 0) cell(cursor[0], cursor[1] + 15, P.lime, 12, 2);
+
+  if (still || (t > BLINK_AT && (t - BLINK_AT) % 1.2 < .8)) {
+    let x = -(textW(STAND) >> 1);
+    for (const ch of STAND) { for (const [fx, fy] of GL[ch].px) cell(x + fx, topY + 7 + 8 + titleH + 10 + fy, P.teal); x += GL[ch].w + 1; }
+  }
+  g.fillStyle = scan; g.fillRect(0, 0, W, H);
+}
+
+// ---- frame loop, pause, resize ----
+function fit() {
+  const d = devicePixelRatio || 1;
+  W = Math.round(innerWidth * d); H = Math.round(innerHeight * d);
+  cv.width = W; cv.height = H; cv.style.width = W / d + 'px'; cv.style.height = H / d + 'px';
+  layout();
+}
+function tick(now) {
+  if (last) clock += Math.min(.1, (now - last) / 1e3);
+  last = now; draw(clock);
+  if (!paused) requestAnimationFrame(tick);
+}
+fit();
+if (paused) draw(clock); else requestAnimationFrame(tick);
+addEventListener('resize', () => { fit(); if (paused) draw(clock); });
+const btn = document.querySelector('.pause');
+if (!still) {
+  btn.hidden = false;
+  btn.onclick = () => { paused = !paused; btn.setAttribute('aria-pressed', paused); if (!paused) { last = 0; requestAnimationFrame(tick); } };
+}
+</script>
+</body>
+</html>
