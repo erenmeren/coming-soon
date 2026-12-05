@@ -422,7 +422,7 @@ const SC = {y0: -16, y1: 16, z0: 9, lv: [49, 89], rail: 101, top: 127}, LEFT = [
 const DEV = {x: -46, y: 10, z: 101, s: 92, r: 92 * .17}; // the device's front face: top left corner, size, corner radius; its body goes 16 back
 const WA = -.61, WELD = [DEV.s - DEV.r + DEV.r * Math.cos(WA), DEV.r + DEV.r * Math.sin(WA)]; // where the torch meets the front's top right edge (face units)
 const TORCH = [-16.6, 4.6]; // the torch tip, in spider units
-// boxes on a pallet: two layers of four, in the order they are stacked (and taken off the other way round)
+// boxes on a pallet: two layers of four, in the order they are stacked
 const SLOTS = [[0, 0, 0], [13, 0, 0], [0, 13, 0], [13, 13, 0], [0, 0, 1], [13, 0, 1], [0, 13, 1], [13, 13, 1]];
 let OX, OY, S, ZS, wide, L;
 const iso = (x, y, z = 0) => [OX + (x - y) * S, OY + ((x + y) / 2 - z) * S];
@@ -473,11 +473,15 @@ function layout() {
   U = Math.max(2, Math.floor(fit)); S = Math.max(.75, fit / U); ZS = Z * S;
   OX = Math.round(W / U / 2 - (wide ? 14 : 10) * S);
   OY = Math.round(top / U + (up + Math.max(4, ((H - top) / U / S - up - down) * .45)) * S);
-  L = wide ? { // ground positions in world units; cart: where the carrier picks a box up and puts it down
-    plan: [-150, 44], fore: [-62, 66], from: [-20, 56], to: [54, 34], cart: [[16, 62], [44, 44]], mach: [96, 12, 0], crane: {x: 150, y: -40, tip: 50, tx: 92}
+  L = wide ? { // ground positions in world units; drop: where the carrier stands to stack a box, dir: its way off screen
+    plan: [-150, 44], fore: [-62, 66], to: [54, 34], drop: [64, 72], dir: [.7071, .7071], mach: [96, 12, 0], crane: {x: 150, y: -40, tip: 50, tx: 92}
   } : {
-    plan: [176, 188], fore: [156, 197], flip: true, from: [40, 84], to: [54, 34], cart: [[74, 96], [67, 66]], mach: [54, -14, 9], crane: null
+    plan: [176, 188], fore: [156, 197], flip: true, to: [54, 34], drop: [67, 66], dir: [-.7071, .7071], mach: [54, -14, 9], crane: null
   };
+  // how far the carrier walks from the drop before it is wholly off screen (its sprite: 38 either side, 62 above the feet)
+  let s = 0, q;
+  do { s++; q = iso(L.drop[0] + L.dir[0] * s, L.drop[1] + L.dir[1] * s); } while (q[0] > -38 * S && q[0] < W / U + 38 * S && q[1] < H / U + 62 * S);
+  L.walk = s;
 }
 
 function ground() {
@@ -650,11 +654,6 @@ function napper(sx, sy, t) { // asleep, sitting on the point (sx, sy)
   }, {pal: SPIDER, outline: K.ink});
 }
 
-function broom(c, x, y) { // lying on the floor along +y: handle, binding, bristles (world units)
-  seg(c, [x, y, .8], [x, y + 15, .8], .9, K.wood);
-  ibox(c, x - 2.4, y + 15, 0, 4.8, 6, 1.6, [K.hatHi, P.gold, K.hatLo]);
-  seg(c, [x - 2, y + 15.4, 1.7], [x + 2, y + 15.4, 1.7], .6, P.red);
-}
 function sweep(c, q, sw, t) { // the broom held at the right side, its head swishing over the floor and raising dust (spider units)
   const bx = 9.6 + sw, by = 7;
   line(c, q, [[3.6, -7.2], [bx, by]], .9, K.wood);
@@ -698,32 +697,32 @@ function draw(t) {
       item: (c, q) => { line(c, q, [[-12.4, 2.4], [-15.4, 3.8]], 1.4, K.steelLo); line(c, q, [[-15.4, 3.8], [...TORCH]], .9, K.steel); if (weld) ell(c, ...TORCH, .9, .9, K.white); }});
   });
   add(92, () => smooth(c => tower(c, RIGHT, true)));
-  // the boxes: the carrier takes them one by one from the full pallet to the empty one by the scaffold. Then it picks up
-  // the broom lying by the empty pallet and sweeps the path it walked, back and forth
-  const [a0, a1] = L.cart, leg = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) / 16, trip = 2 * leg + 1.4;
-  const tb = still ? 3 * trip + leg * .5 : t, n = Math.floor(tb / trip), ct = tb % trip, done = n >= BOXES, td = tb - BOXES * trip;
-  const left = BOXES - Math.min(BOXES, n + 1), put = done ? BOXES : n + (ct >= leg + .35 ? 1 : 0); // a box leaves the pallet as the trip starts
-  const [px0, py0] = L.from, [qx0, qy0] = L.to, side = Math.sign((a1[0] - a1[1]) - (a0[0] - a0[1])); // side: which way a1 lies on screen
-  add(px0 + py0 + 26, () => smooth(c => { pallet(c, px0, py0, left); if (!done || td < .5) broom(c, px0 + 29, py0 + 3); }));
+  // the boxes: the carrier brings them one by one from off screen and stacks them on the pallet by the scaffold. When the
+  // pallet is full it comes back with a broom and sweeps the floor in front of the pad, back and forth
+  const [ux, uy] = L.dir, leg = L.walk / 16, trip = 2 * leg + 1.6; // 16 world units a second; .7 s at the pallet, .9 s off screen
+  const tb = still ? 3 * trip + leg * .9 : t + leg * .7, n = Math.floor(tb / trip), ct = tb % trip, td = tb - BOXES * trip;
+  const [qx0, qy0] = L.to, put = Math.min(BOXES, n + (ct >= leg + .35 ? 1 : 0)); // the box goes down half way through the stop
   add(qx0 + qy0 + 26, () => smooth(c => pallet(c, qx0, qy0, put)));
-  let f, o;
-  if (!done) {
-    const out = ct < leg, home = ct > leg + .7 && ct < 2 * leg + .7, loaded = ct < leg + .35;
-    f = out ? ct / leg : home ? 1 - (ct - leg - .7) / leg : ct < leg + .7 ? 1 : 0;
-    o = {step: out || home ? (t * 2.2) % 1 : null, look: [side * (out ? 1 : home ? -1 : 0), 0], arms: loaded ? [[[-6, -2.4], [-4.6, -6.6]], [[6, -2.4], [4.6, -6.6]]] : null,
+  const away = [Math.sign(ux - uy), Math.sign(ux + uy) * .6], back = [-away[0], -away[1]]; // where it looks walking out and in
+  let at = null, sd = 0, o; // at: how far out along L.dir (null: off screen); sd: how far it has swept to the left
+  if (n < BOXES) {
+    const loaded = ct < leg + .35, walk = ct < leg || ct > leg + .7;
+    if (ct < 2 * leg + .7) at = ct < leg ? L.walk * (1 - ct / leg) : Math.max(0, ct - leg - .7) / leg * L.walk;
+    o = {step: walk ? (t * 2.2) % 1 : null, look: ct < leg ? back : walk ? away : [0, 0], arms: loaded ? [[[-6, -2.4], [-4.6, -6.6]], [[6, -2.4], [4.6, -6.6]]] : null,
       item: loaded ? (c, q) => { cubeIso(c, 0, -15.4, 5.6, 5, CARD); line(c, q, [[-2.8, -16.8], [2.8, -14]], .7, K.tape); } : null};
   } else {
-    const u = Math.max(0, td - .5) * 5 / (leg * 16); // 5 world units a second, there and back
-    f = 1 - Math.abs(u % 2 - 1);
-    o = td < .5 ? {arms: [[[-6, 2], [-4.4, 7.6]], [[6, 2], [4.4, 7.6]]], look: [-side, .6]} // bending for the broom
-      : {step: (t * 1.4) % 1, look: [u % 2 < 1 ? side : -side, .5], arms: [null, [[8, 1], [6.6, -1]]], item: (c, q) => sweep(c, q, Math.sin(t * 7) * 1.4, t)};
+    const u = Math.max(0, td - leg) / 6; // 5 world units a second over 30, there and back
+    at = Math.max(0, 1 - td / leg) * L.walk; sd = (1 - Math.abs(u % 2 - 1)) * 30;
+    o = {step: (t * (td < leg ? 2.2 : 1.4)) % 1, look: td < leg ? back : [u % 2 < 1 ? -1 : 1, .5], arms: [null, [[8, 1], [6.6, -1]]], item: (c, q) => sweep(c, q, Math.sin(t * 7) * 1.4, t)};
   }
-  const cw = [a0[0] + (a1[0] - a0[0]) * f, a0[1] + (a1[1] - a0[1]) * f];
-  add(cw[0] + cw[1], () => {
-    const [cx, cy] = iso(...cw);
-    smooth(c => shade(c, ...cw, 0, 13, .35));
-    crew(cx, cy, {fan: 0, ...o}, [...SPIDER, ...CARD, K.tape]);
-  });
+  if (at !== null) {
+    const cw = [L.drop[0] + ux * at - sd * .7071, L.drop[1] + uy * at + sd * .7071];
+    add(cw[0] + cw[1], () => {
+      const [cx, cy] = iso(...cw);
+      smooth(c => shade(c, ...cw, 0, 13, .35));
+      crew(cx, cy, {fan: 0, ...o}, [...SPIDER, ...CARD, K.tape]);
+    });
+  }
   // the plan, and the foreman who keeps checking it and shows off its fan when the work is right
   const [bx, by] = L.plan;
   add(bx + by + 19, () => { smooth(c => shade(c, bx + 28 - 2, by - 9 - 6, 0, 38, .3)); plan(bx, by); });
