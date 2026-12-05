@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Coming soon</title>
 <meta name="description" content="Coming soon.">
-<meta name="theme-color" content="#000000">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Crect width='9' height='9' fill='%23000'/%3E%3Cpath fill='%23d5fa58' d='M1 2h7v5H7V3H5v4H4V3H2v4H1z'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#0a0a0c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' shape-rendering='crispEdges'%3E%3Crect width='9' height='9' fill='%230a0a0c'/%3E%3Cpath fill='%23ffd23f' d='M3 2h3v1h1v1h1v2H1V4h1V3h1z'/%3E%3Cpath fill='%23d39a10' d='M0 6h9v1H0z'/%3E%3C/svg%3E">
 <style>
-html,body{margin:0;height:100%;background:#000}
-body{display:grid;place-items:center;overflow:hidden}
-/* no-JS fallback: the canvas paints over it once the script runs */
-h1{margin:0 24px;font:800 clamp(32px,9vw,112px)/1.05 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;text-align:center;text-transform:uppercase;background:linear-gradient(90deg,#ff4a3d,#ff8c1a,#ffd23f,#d5fa58,#22e3c4,#2f7bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+html,body{margin:0;height:100%;background:#0a0a0c}
+body{overflow:hidden;color:#f4f0e8;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{position:relative;z-index:1;padding:clamp(36px,8vh,88px) 24px 0;text-align:center}
+h1{margin:0;font-size:clamp(46px,7.2vw,108px);font-weight:700;letter-spacing:-.045em;line-height:.95}
+main p{margin:.65em 0 0;font-size:clamp(16px,1.5vw,21px);color:#8e8a97}
 canvas{position:fixed;left:0;top:0}
-body::after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.6))}
-.pause{position:fixed;right:16px;bottom:16px;z-index:1;box-sizing:border-box;width:44px;height:44px;padding:0;border:2px solid #fff3d6;background:#000;color:#fff3d6;opacity:.5;cursor:pointer}
+.pause{position:fixed;right:16px;bottom:16px;z-index:2;box-sizing:border-box;width:44px;height:44px;padding:0;border:2px solid #fff3d6;background:#0a0a0c;color:#fff3d6;opacity:.5;cursor:pointer}
 .pause:hover,.pause:focus-visible{opacity:1}
 .pause:focus-visible{outline:2px solid #d5fa58;outline-offset:3px}
 .pause::before{content:"";position:absolute;left:13px;top:12px;width:14px;height:16px;background:linear-gradient(90deg,currentColor 5px,transparent 5px 9px,currentColor 9px)}
@@ -22,145 +22,725 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;background:rad
 </style>
 </head>
 <body>
-<h1>Coming soon</h1>
+<main><h1>Coming soon.</h1><p>The crew is on it.</p></main>
 <canvas aria-hidden="true"></canvas>
 <button class="pause" type="button" aria-label="Pause animation" aria-pressed="false" hidden></button>
 <script>
+// crew.js: shared by crew-a/b/c.html. Palette, frame loop, the pixel pipeline, the spider crew, the device and props.
+// Everything is drawn in "cells". The same drawing runs two ways: smooth on the page canvas (k = 0), or into a
+// low-res canvas where 1 px = k cells, snapped to the palette and blown back up with hard edges (k >= 1).
+'use strict';
 const P = {red: '#ff4a3d', orange: '#ff8c1a', gold: '#ffd23f', lime: '#d5fa58', teal: '#22e3c4', blue: '#2f7bff', cream: '#fff3d6'};
-// 7-row pixel font, '#' = lit
-const FONT = {
-  C: '.#####./##...##/##...../##...../##...../##...##/.#####.',
-  O: '.#####./##...##/##...##/##...##/##...##/##...##/.#####.',
-  M: '##...##/###.###/#######/##.#.##/##...##/##...##/##...##',
-  I: '######/..##../..##../..##../..##../..##../######',
-  N: '##...##/###..##/####.##/##.####/##..###/##...##/##...##',
-  G: '.#####./##...##/##...../##..###/##...##/##...##/.#####.',
-  S: '.#####./##...##/##...../.#####./.....##/##...##/.#####.',
-  P: '######./##...##/##...##/######./##...../##...../##.....',
-  L: '##..../##..../##..../##..../##..../##..../######',
-  E: '######/##..../##..../#####./##..../##..../######',
-  A: '.#####./##...##/##...##/#######/##...##/##...##/##...##',
-  T: '######/..##../..##../..##../..##../..##../..##..',
-  D: '######./##...##/##...##/##...##/##...##/##...##/######.',
-  B: '######./##...##/##...##/######./##...##/##...##/######.',
-  Y: '##..##/##..##/##..##/.####./..##../..##../..##..',
-  m: '......../......../#######./##.##.##/##.##.##/##.##.##/##.##.##',
-  a: '....../....../.####./....##/.#####/##..##/.#####',
-  r: '....../....../##.###/####../##..../##..../##....',
-  t: '.##../.##../#####/.##../.##../.##../..###',
-  u: '....../....../##..##/##..##/##..##/##..##/.#####',
-  s: '....../....../.#####/##..../.####./....##/#####.',
-  '.': '../../../../../##/##',
-  ' ': '.../.../.../.../.../.../...'
+const K = {
+  bg: '#0a0a0c', floor: '#111115', floorHi: '#1b1b21', grid: '#1d1d24', edge: '#2b2b34',
+  shellHi: '#f6f2e9', shell: '#e7e0d1', shellLo: '#d3cab8', sideHi: '#d9d0be', side: '#b8ae99', sideLo: '#978c76',
+  glass: '#111114', glassHi: '#1f1f26', screen: '#0b0e0b', uiLo: '#33401a',
+  body: '#47375a', bodyHi: '#6a5584', bodyLo: '#30263c', legBack: '#5a4872', leg: '#7c6697', ink: '#120d18', eye: '#0b0910', lid: '#a493bd', ring: '#7d6596',
+  hatLo: '#d39a10', hatHi: '#ffe58a', mask: '#3d4650', maskLo: '#272d35', visor: '#1c5b49', visorHi: '#47c79c',
+  steel: '#8d95a3', steelLo: '#59606d', wood: '#8a5a35', woodLo: '#62401f', paper: '#efe8d8',
+  redLo: '#b52a22', orangeLo: '#c45f08', limeLo: '#93b52b', limeHi: '#ecffa6', tealLo: '#11a189', blueLo: '#1b48b8', goldLo: '#c9960f',
+  box: '#c4935f', boxHi: '#deb07c', boxLo: '#9a6b42', tape: '#ecd9ae', slab: '#2f2f38', slabL: '#25252c', slabR: '#1c1c22',
+  bp: '#173f9e', bpHi: '#2457c4', bpLine: '#7fa6f5', bpInk: '#e4eeff', white: '#ffffff', black: '#000000', spark: '#ffb347'
 };
-const GL = {};
-for (const k in FONT) {
-  const rows = FONT[k].split('/');
-  console.assert(rows.length === 7 && rows.every(r => r.length === rows[0].length), 'glyph ' + k);
-  GL[k] = {w: rows[0].length, px: []};
-  rows.forEach((r, y) => [...r].forEach((c, x) => c === '#' && GL[k].px.push([x, y])));
-}
-const textW = s => [...s].reduce((w, ch) => w + GL[ch].w + 1, -1);
+const SANS = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const mix = (a, b, p) => { const A = hex(a), B = hex(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * p).toString(16).padStart(2, '0')).join(''); };
-function seeded(a) { return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hash = n => { n = Math.imul(n ^ n >>> 16, 0x45d9f3b); n = Math.imul(n ^ n >>> 16, 0x45d9f3b); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = p => (p = clamp(p, 0, 1), p * p * (3 - 2 * p));
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
+// ---- canvas, clock, pause ----
 const cv = document.querySelector('canvas'), g = cv.getContext('2d');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let clock = +new URLSearchParams(location.search).get('t') || 0; // preview hook: ?t=3 paints the frame at 3 s and holds it
-let paused = still || clock > 0, last = 0, W, H, u, ox, oy;
-const cell = (x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(ox + x * u, oy + y * u, w * u, h * u); };
+let paused = still || clock > 0, last = 0, W, H, U; // canvas size in device px, device px per cell
+const lo = document.createElement('canvas'), lc = lo.getContext('2d', {willReadFrequently: true});
 
-// ---- scene: arcade attract screen ----
-const BRAND = 'maratus.', STAND = 'PLEASE STAND BY', TYPE_AT = .7, TYPE_STEP = .13, BLINK_AT = 2.4;
-// 14 cell rows per title line: gold on top, red at the foot
-const STOPS = ['#ffe27a', '#ffd23f', '#ff8c1a', '#ff4a3d', '#ff2f6a'];
-const ROWS = Array.from({length: 14}, (_, i) => { const p = i / 13 * (STOPS.length - 1), k = Math.min(STOPS.length - 2, p | 0), c = mix(STOPS[k], STOPS[k + 1], p - k); return [c, mix(c, '#ffffff', .6)]; }); // [face, glint]
-const STAR = [P.cream, P.teal, P.blue, P.gold, P.red, P.lime];
-let lines, topY, titleTop, titleW, titleH, stars, span, scan;
+function run(layout, draw) { // layout() sets U and the scene positions; draw(t) paints one frame
+  const fit = () => {
+    const d = devicePixelRatio || 1;
+    W = Math.round(innerWidth * d); H = Math.round(innerHeight * d);
+    cv.width = W; cv.height = H; cv.style.width = W / d + 'px'; cv.style.height = H / d + 'px';
+    layout();
+  };
+  const frame = () => { g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false; g.fillStyle = K.bg; g.fillRect(0, 0, W, H); draw(clock); };
+  const tick = now => { if (last) clock += Math.min(.1, (now - last) / 1e3); last = now; frame(); if (!paused) requestAnimationFrame(tick); };
+  fit();
+  if (paused) frame(); else requestAnimationFrame(tick);
+  addEventListener('resize', () => { fit(); if (paused) frame(); });
+  const btn = document.querySelector('.pause');
+  if (btn && !still) {
+    btn.hidden = false;
+    btn.onclick = () => { paused = !paused; btn.setAttribute('aria-pressed', paused); if (!paused) { last = 0; requestAnimationFrame(tick); } };
+  }
+}
+
+// ---- pixel pipeline ----
+const ALL = [...new Set([...Object.values(P), ...Object.values(K)])], PALS = new Map();
+function palette(list = ALL) { // a palette and its nearest-colour cache (5 bits a channel)
+  const key = list.join();
+  if (!PALS.has(key)) PALS.set(key, {rgb: list.map(hex), near: new Int16Array(32768).fill(-1)});
+  return PALS.get(key);
+}
+function nearest(pl, r, gr, b) {
+  r = clamp(r | 0, 0, 255); gr = clamp(gr | 0, 0, 255); b = clamp(b | 0, 0, 255);
+  const key = (r >> 3) << 10 | (gr >> 3) << 5 | b >> 3;
+  if (pl.near[key] < 0) {
+    const R = (r & 248) + 4, G = (gr & 248) + 4, B = (b & 248) + 4;
+    let best = 1e9;
+    pl.rgb.forEach((p, i) => { const d = 3 * (p[0] - R) ** 2 + 4 * (p[1] - G) ** 2 + 2 * (p[2] - B) ** 2; if (d < best) { best = d; pl.near[key] = i; } });
+  }
+  return pl.near[key];
+}
+// Draws draw(c, k) for the box (x, y, w, h) in cells at twice the resolution, then gives every pixel (k cells) the
+// palette colour most of its four samples have, so edges stay hard and clean. Blits the result onto the page.
+// o.k: cells per pixel; o.pal: the colours allowed; o.soft: average instead of vote, with dithered alpha (glows);
+// o.dither: colour dither strength (soft only); o.clip: [x, y, w, h] in cells, the part of the page it may cover;
+// o.shear: slant column i down by floor(i * shear) pixels (.5 lays flat pixel art onto a 2:1 iso face); o.outline: a ring colour.
+function pix(x, y, w, h, draw, o = {}) {
+  const k = o.k || 1, X = Math.floor(x / k), Y = Math.floor(y / k), w2 = Math.ceil(w / k) + 2, h2 = Math.ceil(h / k) + 2;
+  // the scratch canvas only ever holds this one box, drawn from its own top left: small, so reading it back is cheap
+  if (lo.width < 2 * w2 || lo.height < 2 * h2 + w2) { lo.width = Math.max(lo.width, 2 * w2); lo.height = Math.max(lo.height, 2 * h2 + w2); }
+  lc.setTransform(1, 0, 0, 1, 0, 0); lc.clearRect(0, 0, 2 * w2, 2 * h2);
+  lc.setTransform(2 / k, 0, 0, 2 / k, -2 * X, -2 * Y); lc.save(); draw(lc, k); lc.restore();
+  lc.setTransform(1, 0, 0, 1, 0, 0);
+  const src = lc.getImageData(0, 0, 2 * w2, 2 * h2).data, id = lc.createImageData(w2, h2), d = id.data;
+  const pl = palette(o.pal), near = pl.near, sw = 2 * w2, dz = o.dither || 0, votes = [0, 0, 0, 0], cols = [0, 0, 0, 0];
+  for (let j = 0; j < h2; j++) for (let i = 0; i < w2; i++) {
+    const b = (BAYER[((Y + j) & 3) * 4 + ((X + i) & 3)] + .5) / 16, at = (j * w2 + i) * 4;
+    let n = 0, ar = 0, ag = 0, ab = 0, aa = 0;
+    for (let q = 0; q < 4; q++) {
+      const s = ((2 * j + (q >> 1)) * sw + 2 * i + (q & 1)) * 4, a = src[s + 3];
+      aa += a;
+      if (o.soft) { ar += src[s] * a; ag += src[s + 1] * a; ab += src[s + 2] * a; continue; }
+      if (a < 128) continue;
+      let c = near[(src[s] >> 3) << 10 | (src[s + 1] >> 3) << 5 | src[s + 2] >> 3];
+      if (c < 0) c = nearest(pl, src[s], src[s + 1], src[s + 2]);
+      let v = 0;
+      while (v < n && cols[v] !== c) v++;
+      if (v === n) { cols[n] = c; votes[n++] = 0; }
+      votes[v]++;
+    }
+    let c;
+    if (o.soft) {
+      if (!aa || aa / 1020 < b) continue;
+      const e = (b - .5) * dz; c = nearest(pl, ar / aa + e, ag / aa + e, ab / aa + e);
+    } else {
+      let best = 0, tot = 0;
+      for (let v = 0; v < n; v++) { tot += votes[v]; if (votes[v] > votes[best]) best = v; }
+      if (tot < 2) continue;
+      c = cols[best];
+    }
+    const p = pl.rgb[c]; d[at] = p[0]; d[at + 1] = p[1]; d[at + 2] = p[2]; d[at + 3] = 255;
+  }
+  let out = id, oh = h2;
+  if (o.shear) {
+    oh = h2 + Math.ceil(w2 * o.shear); out = lc.createImageData(w2, oh);
+    const from = new Uint32Array(d.buffer), to = new Uint32Array(out.data.buffer);
+    for (let i = 0; i < w2; i++) { const di = Math.floor(i * o.shear); for (let j = 0; j < h2; j++) to[(j + di) * w2 + i] = from[j * w2 + i]; }
+  }
+  if (o.outline) { // a one-pixel ring around everything solid
+    const px32 = new Uint32Array(out.data.buffer), [r, gr, bl] = hex(o.outline), ink = new Uint32Array(new Uint8Array([r, gr, bl, 255]).buffer)[0], ring = [];
+    for (let j = 0; j < oh; j++) for (let i = 0; i < w2; i++) {
+      const n = j * w2 + i;
+      if (!px32[n] && ((i > 0 && px32[n - 1]) || (i < w2 - 1 && px32[n + 1]) || (j > 0 && px32[n - w2]) || (j < oh - 1 && px32[n + w2]))) ring.push(n);
+    }
+    for (const n of ring) px32[n] = ink;
+  }
+  lc.putImageData(out, 0, 0);
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+  if (o.clip) { g.beginPath(); g.rect(o.clip[0] * U, o.clip[1] * U, o.clip[2] * U, o.clip[3] * U); g.clip(); }
+  g.imageSmoothingEnabled = false;
+  g.drawImage(lo, 0, 0, w2, oh, X * k * U, Y * k * U, w2 * k * U, oh * k * U);
+  g.restore();
+}
+function smooth(draw, clip) { // the same drawing, straight onto the page
+  g.save(); g.setTransform(U, 0, 0, U, 0, 0);
+  if (clip) { g.beginPath(); g.rect(...clip); g.clip(); }
+  draw(g, 0); g.restore();
+}
+
+// ---- primitives, in cells ----
+function ell(c, x, y, rx, ry, col) { c.fillStyle = col; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); }
+function rr(c, x, y, w, h, r, col) { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); }
+function poly(c, pts, col) { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); }
+function cellsOf(a, b) { // Bresenham cells from a to b
+  let x0 = Math.floor(a[0]), y0 = Math.floor(a[1]); const x1 = Math.floor(b[0]), y1 = Math.floor(b[1]), out = [];
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  for (let err = dx + dy; ;) {
+    out.push([x0, y0]);
+    if (x0 === x1 && y0 === y1) return out;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; x0 += sx; }
+    if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+// legs, cables, threads: round strokes when smooth, one-pixel Bresenham lines when pixel (thick ones stay strokes)
+function line(c, k, pts, w, col) {
+  if (!k || w >= 2 * k) {
+    c.strokeStyle = col; c.lineWidth = k ? Math.max(w, k) : w; c.lineCap = c.lineJoin = 'round';
+    c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); return;
+  }
+  c.fillStyle = col;
+  for (let i = 1; i < pts.length; i++) for (const [x, y] of cellsOf(pts[i - 1].map(v => v / k), pts[i].map(v => v / k))) c.fillRect(x * k, y * k, k, k);
+}
+const curve = (a, m, b, n = 12) => Array.from({length: n + 1}, (_, i) => { const s = i / n, r = 1 - s; return [r * r * a[0] + 2 * r * s * m[0] + s * s * b[0], r * r * a[1] + 2 * r * s * m[1] + s * s * b[1]]; });
+
+// ---- pixel font: 7 rows plus 2 for descenders, '#' = lit ----
+const FONT = {
+  C: '.###./#...#/#..../#..../#..../#...#/.###.', T: '#####/..#../..#../..#../..#../..#../..#..',
+  o: '...../...../.###./#...#/#...#/#...#/.###.', m: '......./......./.##.##./#..#..#/#..#..#/#..#..#/#..#..#',
+  i: '#/./#/#/#/#/#', n: '...../...../####./#...#/#...#/#...#/#...#', s: '...../...../.####/#..../.###./....#/####.',
+  g: '...../...../.####/#...#/#...#/#...#/.####/....#/.###.', h: '#..../#..../####./#...#/#...#/#...#/#...#',
+  e: '...../...../.###./#...#/#####/#..../.####', c: '...../...../.####/#..../#..../#..../.####',
+  r: '..../..../#.##/##../#.../#.../#...', w: '......./......./#.....#/#.....#/#..#..#/#..#..#/.##.##.', t: '.#../.#../####/.#../.#../.#../..##',
+  z: '..../..../..../####/..#./.#../####', '.': '././././././#', ' ': '../../../../../../..', '%': '##..#/##..#/...#./..#../.#.../#..##/#..##',
+  0: '.###./#...#/#..##/#.#.#/##..#/#...#/.###.', 1: '..#../.##../..#../..#../..#../..#../.###.', 2: '.###./#...#/....#/...#./..#../.#.../#####',
+  3: '####./....#/....#/.###./....#/....#/####.', 4: '...#./..##./.#.#./#..#./#####/...#./...#.', 5: '#####/#..../####./....#/....#/#...#/.###.',
+  6: '.###./#..../#..../####./#...#/#...#/.###.', 7: '#####/....#/...#./..#../.#.../.#.../.#...', 8: '.###./#...#/#...#/.###./#...#/#...#/.###.',
+  9: '.###./#...#/#...#/.####/....#/....#/.###.'
+};
+const GL = {};
+for (const ch in FONT) {
+  const rows = FONT[ch].split('/'), w = rows[0].length;
+  console.assert(rows.every(r => r.length === w), 'glyph ' + ch);
+  GL[ch] = {w, px: rows.flatMap((r, y) => [...r].flatMap((v, x) => v === '#' ? [[x, y]] : []))};
+}
+const ptextW = (s, bold) => [...s].reduce((w, ch) => w + GL[ch].w + 1 + (bold ? 1 : 0), -1);
+function ptext(c, s, x, y, sz, col, bold) { // top-left at (x, y), sz cells per font pixel
+  c.fillStyle = col;
+  for (const ch of s) { for (const [fx, fy] of GL[ch].px) c.fillRect(x + fx * sz, y + fy * sz, sz * (bold ? 2 : 1), sz); x += (GL[ch].w + 1 + (bold ? 1 : 0)) * sz; }
+}
+
+// ---- the crew: a front-view peacock spider around its body centre (x, y); its feet stand on y + 8 ----
+const LEG = [ // right side [hip, knee, foot]; the left side mirrors. Leg I (index 0) is drawn in front of the body
+  [[3.4, 2.4], [6, .9], [6.6, 8]],
+  [[5, 1.2], [8.8, -2.2], [9.8, 8]],
+  [[5.4, -.6], [10.4, -4.8], [12.2, 8]],
+  [[4.2, -2.6], [7.4, -7], [9.8, -5.6]]
+];
+const HANG = [LEG[0], [[5, 1.2], [9, -1], [10.4, 5]], [[5.4, -.6], [10.6, -3.6], [12.6, 3]], [[4.2, -2.6], [8, -6.2], [11, -4.4]]];
+const SIT = [LEG[0], [[5, 1.2], [8.4, 1.6], [8.8, 8.4]], [[5.4, -.6], [10.2, -1.4], [11.4, 5]], [[4.2, -2.6], [8.2, -4.4], [12, -2.6]]];
+const SPIDER = [K.ink, K.body, K.bodyHi, K.bodyLo, K.legBack, K.leg, K.eye, K.lid, K.ring, P.teal, P.blue, P.orange, K.orangeLo, P.red, P.cream, K.white,
+  P.gold, K.hatLo, K.hatHi, K.mask, K.maskLo, K.visor, K.visorHi, K.steel, K.steelLo, K.wood, K.woodLo, K.paper];
+// o: {x, y, z (zoom: cells per spider unit), step (walk phase, or null), legs: [[hip, knee, foot] x4] (right side),
+//     arms: [left, right] as [knee, hand] in spider units (null: standing), look: [dx, dy], shut, fan: 0..1 (null: none),
+//     hat, mask: 0 | 1 down | 2 up, glow (visor lit), palp (twitch), item(c, k) drawn under the arms, in spider units}
+function spider(c, k, o) {
+  const z = o.z || 1, q = k / z, px = k > 0, legs = o.legs || LEG; // q: one pixel, in spider units
+  c.save(); c.translate(px ? Math.round(o.x) : o.x, px ? Math.round(o.y) : o.y); c.scale(o.flip ? -z : z, z);
+  if (o.fan != null) { // the abdomen flap, peeking over the head (0) or raised (1)
+    const f = o.fan, cy = -3 - 6 * f, rx = 6.4 + 2.6 * f, ry = 4.6 + 3.2 * f;
+    ell(c, 0, cy, rx, ry, P.teal);
+    ell(c, 0, cy + .5, rx * .76, ry * .72, P.blue);
+    poly(c, [[-rx * .62, cy - ry * .05], [0, cy + ry * .5], [rx * .62, cy - ry * .05], [rx * .36, cy - ry * .42], [0, cy + ry * .02], [-rx * .36, cy - ry * .42]], P.orange);
+    ell(c, 0, cy - ry * .42, rx * .2, ry * .2, P.red);
+  }
+  for (const s of [-1, 1]) for (let i = 3; i >= 1; i--) {
+    let [h, kn, f] = legs[i];
+    if (o.step != null) { // alternate tetrapod gait: feet lift in two groups
+      const ph = (o.step + (i % 2 ? 0 : .5) + (s > 0 ? .5 : 0)) % 1, up = ph < .5 ? Math.sin(ph * 2 * Math.PI) : 0;
+      f = [f[0] + up * .8, f[1] - up * 2.4]; kn = [kn[0], kn[1] - up];
+    }
+    const pts = [h, kn, f].map(([x, y]) => [s * x, y]);
+    line(c, q, pts, 1.35, i === 1 ? K.leg : K.legBack);
+    if (i === 2) { const [a, b] = [pts[1], pts[2]]; line(c, q, [[a[0] + (b[0] - a[0]) * .8, a[1] + (b[1] - a[1]) * .8], b], 1.35, P.cream); }
+  }
+  // body, lit from the top left; face colours stay on the head
+  ell(c, 0, 0, 6.2, 4.6, K.bodyLo);
+  ell(c, -.5, -.5, 5.6, 4, K.body);
+  ell(c, -2.2, -2.4, 2.2, 1.2, K.bodyHi);
+  c.save(); c.beginPath(); c.ellipse(0, 0, 6.2, 4.6, 0, 0, 7); c.clip();
+  rr(c, -7, 1.6, 14, 1.4, 0, P.orange);
+  rr(c, -7, 3, 14, 1, 0, P.red);
+  c.restore();
+  const [lx, ly] = (o.look || [0, 0]).map(v => v * .5);
+  for (const s of [-1, 1]) {
+    const ex = s * 2.6, ey = -.6;
+    if (o.shut) { line(c, q, [[ex - 1.6, ey], [ex, ey + .8], [ex + 1.6, ey]], .8, K.lid); continue; }
+    ell(c, ex, ey, 2.9, 2.9, K.ring);
+    ell(c, ex, ey, 2.2, 2.2, K.eye);
+    ell(c, s * 5, -2.2, .9, .9, K.eye);
+    ell(c, ex - .8 + lx, ey - .9 + ly, px ? Math.max(.75, q / 2) : .65, px ? Math.max(.75, q / 2) : .65, P.cream);
+  }
+  ell(c, -1.7, 4.4 - (o.palp || 0), 1.2, 1.3, P.cream); // the white palps, one twitching
+  ell(c, 1.7, 4.4, 1.2, 1.3, P.cream);
+  if (o.hat) {
+    c.save(); c.beginPath(); c.rect(-8, -12, 16, 8.4); c.clip();
+    ell(c, 0, -3.6, 5.6, 4.6, K.hatLo);
+    ell(c, -.8, -3.9, 4.6, 4.2, P.gold);
+    c.restore();
+    rr(c, -2.6, -7.6, 1.8, 1.2, .6, K.hatHi);
+    rr(c, -7.2, -4.4, 14.4, 1.7, .85, K.hatLo);
+  }
+  if (o.mask === 1) {
+    rr(c, -5.8, -3.8, 11.6, 7, 2.2, K.maskLo);
+    rr(c, -5.6, -4, 11, 6.4, 2, K.mask);
+    rr(c, -4, -2, 8, 2.8, .8, o.glow ? K.visorHi : K.visor);
+    if (!o.glow) rr(c, -3.4, -1.6, 2.4, .9, .4, K.visorHi);
+  } else if (o.mask === 2) {
+    rr(c, -5.4, -8.8, 10.8, 4.4, 1.8, K.mask);
+    rr(c, -4.6, -5.4, 9.2, 1.2, .6, K.maskLo);
+  }
+  if (o.item) o.item(c, q);
+  const arms = o.arms || [null, null];
+  for (const s of [-1, 1]) {
+    const a = arms[s < 0 ? 0 : 1], [h, kn, f] = legs[0];
+    line(c, q, a ? [[s * h[0], h[1]], ...a] : [h, kn, f].map(([x, y]) => [s * x, y]), 1.35, K.leg);
+  }
+  c.restore();
+}
+
+// ---- the device, front face s x s cells with its top left at (x, y), body extruded by d = [dx, dy] (back is up-right) ----
+function rrPts(x, y, w, h, r, n = 6) { // clockwise outline of a rounded rect
+  const out = [], corner = (cx, cy, a0) => { for (let i = 0; i <= n; i++) { const a = a0 + i / n * Math.PI / 2; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } };
+  corner(x + r, y + r, Math.PI); corner(x + w - r, y + r, -Math.PI / 2); corner(x + w - r, y + h - r, 0); corner(x + r, y + h - r, Math.PI / 2);
+  return out;
+}
+const mixHex = (a, b, p) => '#' + hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * p).toString(16).padStart(2, '0')).join('');
+function device(c, k, o) {
+  const {x, y, s} = o, d = o.d || [0, 0], px = k > 0, r = s * .17, rim = Math.max(px ? k : 0, s * .035);
+  const pts = rrPts(x, y, s, s, r), L = [-.42, -.91];
+  if (d[0] || d[1]) for (let i = 0; i < pts.length; i++) { // the sides that face the extrusion, shaded by the light
+    const a = pts[i], b = pts[(i + 1) % pts.length], e = [b[0] - a[0], b[1] - a[1]], len = Math.hypot(...e) || 1, n = [e[1] / len, -e[0] / len];
+    if (n[0] * d[0] + n[1] * d[1] <= 0) continue;
+    const l = n[0] * L[0] + n[1] * L[1], col = l > 0 ? mixHex(K.side, K.sideHi, l) : mixHex(K.side, K.sideLo, -l);
+    c.fillStyle = c.strokeStyle = col; c.lineWidth = px ? .01 : .25; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.lineTo(b[0] + d[0], b[1] + d[1]); c.lineTo(a[0] + d[0], a[1] + d[1]); c.closePath(); c.fill(); if (!px) c.stroke();
+  }
+  rr(c, x, y, s, s, r, K.shellLo);
+  rr(c, x, y, s - s * .012, s - s * .02, r, K.shell);
+  rr(c, x + rim, y + rim, s - 2 * rim, s - 2 * rim, r - rim, K.glass);
+  const sx = x + s * .11, sy = y + s * .11, sw = s * .78, sh = s * .64;
+  c.save(); c.beginPath(); c.roundRect(sx, sy, sw, sh, s * .015); c.clip();
+  c.fillStyle = K.screen; c.fillRect(sx, sy, sw, sh);
+  if (o.screen) o.screen(c, k, sx, sy, sw, sh);
+  c.restore();
+  ell(c, x + s / 2, y + s * .885, Math.max(px ? k / 2 : 0, s * .012), Math.max(px ? k / 2 : 0, s * .012), o.led ? P.lime : K.uiLo);
+  if (!px) { // glare across the glass
+    c.save(); c.beginPath(); c.roundRect(x + rim, y + rim, s - 2 * rim, s - 2 * rim, r - rim); c.clip();
+    c.fillStyle = 'rgba(255,255,255,.045)'; c.beginPath(); c.moveTo(x + s * .55, y); c.lineTo(x + s * .8, y); c.lineTo(x + s * .25, y + s); c.lineTo(x, y + s); c.lineTo(x, y + s * .75); c.closePath(); c.fill();
+    c.restore();
+  }
+}
+const DEVICE = [K.shellHi, K.shell, K.shellLo, K.sideHi, K.side, K.sideLo, K.glass, K.glassHi, K.screen, K.uiLo, P.lime];
+// what the device screen shows: build progress p (0..1) as a big number and a bar. fit: when smooth, match the
+// size and place of the pixel number drawn with that k, so a seam between the two lines up
+function progress(c, k, x, y, w, h, p, fit) {
+  const pct = (p >= 1 ? 100 : Math.min(99, Math.floor(p * 100))) + '%', kk = k || fit || 1;
+  const sz = kk * Math.max(1, Math.floor(Math.min(h * .34 / 7, w * .8 / ptextW(pct)) / kk)), bold = ptextW(pct, true) * sz <= w * .8;
+  const tw = ptextW(pct, bold) * sz, tx = Math.round((x + w / 2 - tw / 2) / kk) * kk, ty = Math.round((y + h * .42 - 3.5 * sz) / kk) * kk;
+  const bx = x + w * .15, bw = w * .7, by = y + h * .7;
+  if (k) {
+    ptext(c, pct, tx, ty, sz, P.lime, bold);
+    const n = 8, seg = Math.max(1, Math.floor((bw / k + 1) / n) - 1) * k, x0 = Math.round((x + w / 2 - (n * (seg + k) - k) / 2) / k) * k, bh = Math.max(2 * k, Math.round(h * .08 / k) * k);
+    for (let i = 0; i < n; i++) rr(c, x0 + i * (seg + k), Math.round(by / k) * k, seg, bh, 0, i < Math.round(p * n) ? P.lime : K.uiLo);
+  } else {
+    c.fillStyle = P.lime; c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (fit) { // one smooth glyph over each pixel glyph
+      c.font = `800 ${sz * 9.6}px ${SANS}`; let gx = tx;
+      for (const ch of pct) { const gw = (GL[ch].w + (bold ? 1 : 0)) * sz; c.fillText(ch, gx + gw / 2, ty + 3.6 * sz); gx += gw + sz; }
+    } else { c.font = `800 ${h * .34}px ${SANS}`; c.fillText(pct, x + w / 2, y + h * .43); }
+    const bh = h * .075;
+    rr(c, bx, by, bw, bh, bh / 2, K.uiLo);
+    if (p > .01) rr(c, bx, by, Math.max(bh, bw * p), bh, bh / 2, P.lime);
+  }
+}
+
+// ---- props, in a front view with depth going up-right ----
+const DEP = [.7, -.55];
+function box(c, k, x, y, w, h, dz, cols) { // front face (x, y, w, h), then its top and right sides dz deep
+  const dx = DEP[0] * dz, dy = DEP[1] * dz;
+  poly(c, [[x, y], [x + dx, y + dy], [x + w + dx, y + dy], [x + w, y]], cols[1]);
+  poly(c, [[x + w, y], [x + w + dx, y + dy], [x + w + dx, y + h + dy], [x + w, y + h]], cols[2]);
+  rr(c, x, y, w, h, 0, cols[0]);
+}
+const CUBE = {teal: [P.teal, '#8ff3e0', K.tealLo], blue: [P.blue, '#8fb6ff', K.blueLo], gold: [P.gold, K.hatHi, K.goldLo], red: [P.red, '#ff9c93', K.redLo], lime: [P.lime, K.limeHi, K.limeLo]};
+function welder(c, k, x, y) { // the welding machine, front face 18 x 13 with its bottom left at (x, y)
+  box(c, k, x, y - 13, 18, 13, 7, [P.red, '#ff8f86', K.redLo]);
+  rr(c, x + 1.5, y - 11.5, 15, 8.5, .8, K.redLo);
+  ell(c, x + 6, y - 7.2, 3.2, 3.2, P.cream);
+  line(c, k, [[x + 6, y - 7.2], [x + 7.8, y - 9]], .7, K.redLo);
+  ell(c, x + 12.6, y - 8.6, 1.4, 1.4, K.maskLo); ell(c, x + 12.6, y - 5, 1.4, 1.4, K.maskLo);
+  rr(c, x + 2, y - 2.2, 14, 1, 0, K.redLo);
+  line(c, k, [[x + 4, y - 13], [x + 6, y - 16], [x + 13, y - 16], [x + 14, y - 13]], 1, K.steelLo);
+}
+// sparks thrown from (x, y): stateless, every spark comes from hash(slot)
+function sparks(c, k, t, x, y, rate = 70, bias = 0, fl = 1e9) { // bias tilts the spray (radians, + is to the right); fl: the floor
+  const life = .55, n = Math.ceil(life * rate), base = Math.floor(t * rate);
+  for (let j = base - n; j <= base; j++) {
+    const age = t - j / rate; if (age < 0 || age > life) continue;
+    const a = -Math.PI / 2 + bias + (hash(j * 3 + 1) - .5) * 2.8, v = 14 + hash(j * 3 + 2) * 30;
+    const sx = x + Math.cos(a) * v * age, sy = y + Math.sin(a) * v * age + 70 * age * age;
+    if (sy > fl) continue;
+    const col = age < .12 ? K.white : age < .28 ? P.cream : age < .42 ? P.gold : P.orange;
+    if (k) { c.fillStyle = col; c.fillRect(Math.floor(sx / k) * k, Math.floor(sy / k) * k, k, k); }
+    else { const vx = Math.cos(a) * v, vy = Math.sin(a) * v + 140 * age; line(c, 0, [[sx, sy], [sx - vx * .02, sy - vy * .02]], .5, col); }
+  }
+}
+function glow(c, k, x, y, r, a) { // warm light from the arc
+  const gr = c.createRadialGradient(x, y, 0, x, y, r);
+  gr.addColorStop(0, `rgba(255,214,140,${a})`); gr.addColorStop(.25, `rgba(255,150,60,${a * .45})`); gr.addColorStop(1, 'rgba(255,120,40,0)');
+  c.fillStyle = gr; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+}
+
+// held things, in spider units around the body centre
+function clipboard(c, q) {
+  rr(c, -13.4, -.6, 7, 9, .6, K.woodLo); rr(c, -13, -1, 6.6, 8.6, .6, K.wood);
+  rr(c, -12.2, .2, 5, 6.8, 0, K.paper);
+  for (let i = 0; i < 3; i++) rr(c, -11.6, 1.6 + i * 1.8, i === 2 ? 2.4 : 3.8, .8, 0, K.steelLo);
+  rr(c, -11, -1.6, 2.2, 1.4, .4, K.steel);
+}
+const TIP = [-8.9, 8.6]; // where the torch nozzle ends, in spider units
+function torch(c, q, lit) { // held in the left front leg, pointing down and left
+  line(c, q, [[-6.4, 4.4], [-8, 7.2]], 1.4, K.steelLo);
+  line(c, q, [[-8, 7.2], [-8.7, 8.3]], .9, K.steel);
+  if (lit) ell(c, ...TIP, .9, .9, K.white);
+}
+function cube(c, q, x, y, s, col) { box(c, q, x, y, s, s, s * .5, col); }
+function scaled(c, k, x, y, z, fn) { c.save(); c.translate(x, y); c.scale(z, z); fn(c, k / z); c.restore(); }
+// a dark floor in front of the ground line, with an oblique grid going back up-right
+function floor(c, x0, x1, y, depth, k = 0) {
+  rr(c, x0, y, x1 - x0, depth, 0, K.floor);
+  c.save(); c.beginPath(); c.rect(x0, y, x1 - x0, depth); c.clip();
+  for (let i = 1; i < 12; i++) { const yy = y + i * i * .9; line(c, k, [[x0, yy], [x1, yy]], .35, K.grid); }
+  for (let x = Math.floor(x0 / 24) * 24; x < x1 + depth; x += 24) line(c, k, [[x, y], [x - depth * DEP[0] / -DEP[1], y + depth]], .35, K.grid);
+  c.restore();
+  rr(c, x0, y - .4, x1 - x0, Math.max(k, .8), 0, K.edge);
+}
+function shadow(c, x, y, rx) { c.fillStyle = 'rgba(0,0,0,.55)'; c.beginPath(); c.ellipse(x, y, rx, rx * .16, 0, 0, 7); c.fill(); }
+</script>
+<script>
+// ---- option B: an isometric site. The device stands on its pad inside a scaffold; the crew is finishing it ----
+// World units go through iso(); S (cells per world unit) lets the scene fill the screen while U stays a whole pixel.
+const Z = 2, BOXES = 8;
+const CARD = [K.boxHi, K.box, K.boxLo], CRATE = ['#b98a55', K.wood, K.woodLo], GOLD = [K.hatHi, P.gold, K.goldLo];
+const CONC = ['#55555f', '#43434c', '#32323a'], PLANK = ['#b5824e', K.wood, K.woodLo], ROPE = '#c9ccd4', SILK = '#d9dce6';
+const PLAN = [K.bp, K.bpHi, K.bpLine, K.bpInk, K.wood, K.woodLo, K.boxHi];
+// the scaffold: a tower on each side of the device, tied together over its top; planks on lv
+const SC = {y0: -16, y1: 16, z0: 9, lv: [49, 89], rail: 101, top: 127}, LEFT = [-62, -50], RIGHT = [52, 74];
+const DEV = {x: -46, y: 10, z: 101, s: 92, r: 92 * .17}; // the device's front face: top left corner, size, corner radius; its body goes 16 back
+const WA = -.61, WELD = [DEV.s - DEV.r + DEV.r * Math.cos(WA), DEV.r + DEV.r * Math.sin(WA)]; // where the torch meets the front's top right edge (face units)
+const TORCH = [-16.6, 4.6]; // the torch tip, in spider units
+// boxes on a pallet: two layers of four, in the order they are stacked (and taken off the other way round)
+const SLOTS = [[0, 0, 0], [13, 0, 0], [0, 13, 0], [13, 13, 0], [0, 0, 1], [13, 0, 1], [0, 13, 1], [13, 13, 1]];
+let OX, OY, S, ZS, wide, L;
+const iso = (x, y, z = 0) => [OX + (x - y) * S, OY + ((x + y) / 2 - z) * S];
+const seg = (c, a, b, w, col) => line(c, 0, [iso(...a), iso(...b)], w * S, col); // a straight tube between two world points
+function ibox(c, x, y, z, w, d, h, cols) { // cols: [top, front left (+y), front right (+x)]
+  poly(c, [iso(x, y, z + h), iso(x + w, y, z + h), iso(x + w, y + d, z + h), iso(x, y + d, z + h)], cols[0]);
+  poly(c, [iso(x, y + d, z), iso(x + w, y + d, z), iso(x + w, y + d, z + h), iso(x, y + d, z + h)], cols[1]);
+  poly(c, [iso(x + w, y, z), iso(x + w, y + d, z), iso(x + w, y + d, z + h), iso(x + w, y, z + h)], cols[2]);
+}
+function onFace(c, x, y, z, fn) { c.save(); c.translate(...iso(x, y, z)); c.transform(1, .5, 0, 1, 0, 0); c.scale(S, S); fn(c); c.restore(); } // a +y face, top left at (x, y, z)
+function shade(c, x, y, z, r, a = .45) { const [sx, sy] = iso(x, y, z); c.fillStyle = `rgba(0,0,0,${a})`; c.beginPath(); c.ellipse(sx, sy, r * S, r * S / 2, 0, 0, 7); c.fill(); }
+function hazard(c, pts) { // black and gold stripes clipped to a face
+  c.save(); c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.closePath(); c.clip();
+  c.fillStyle = '#16161b'; c.fill();
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), st = 4 * S;
+  c.fillStyle = K.goldLo;
+  for (let x = x0 - 5 * st; x < x1 + 5 * st; x += 2 * st) { c.beginPath(); c.moveTo(x, y1); c.lineTo(x + st, y1); c.lineTo(x + st + (y1 - y0), y0); c.lineTo(x + (y1 - y0), y0); c.fill(); }
+  c.restore();
+}
+function lattice(c, a, b, z0, z1, col) { // one face of a truss between the vertical edges a and b: rungs and a zigzag
+  for (let z = z0, i = 0; z < z1 - .5; z += 12, i++) {
+    const zn = Math.min(z1, z + 12), [p, q] = i % 2 ? [a, b] : [b, a];
+    seg(c, [...p, z], [...q, zn], .55, col); seg(c, [...a, zn], [...b, zn], .55, col);
+  }
+}
+function carton(c, x, y, z, s, h) { // a taped cardboard box
+  ibox(c, x, y, z, s, s, h, CARD);
+  seg(c, [x + s / 2, y, z + h], [x + s / 2, y + s, z + h], .9, K.tape); seg(c, [x + s / 2, y + s, z + h], [x + s / 2, y + s, z + h - 3], .9, K.tape);
+}
+function pallet(c, x, y, count) { // a pallet with its first count slots filled
+  shade(c, x + 13, y + 13, 0, 26, .35);
+  ibox(c, x, y, 0, 26, 26, 4, PLANK);
+  for (const [i, j, l] of SLOTS.slice(0, count)) carton(c, x + i + .5, y + j + .5, 4 + l * 10, 12, 10);
+}
+function cubeIso(c, x, y, s, h, cols) { // a small iso box in plain units (inside a sprite): top centre (x, y), half width s
+  poly(c, [[x - s, y], [x, y + s / 2], [x, y + s / 2 + h], [x - s, y + h]], cols[1]);
+  poly(c, [[x, y + s / 2], [x + s, y], [x + s, y + h], [x, y + s / 2 + h]], cols[2]);
+  poly(c, [[x, y - s / 2], [x + s, y], [x, y + s / 2], [x - s, y]], cols[0]);
+}
+const bounds = (pts, m = 4) => { const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]); return [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) - Math.min(...xs) + 2 * m, Math.max(...ys) - Math.min(...ys) + 2 * m]; };
+// a crew member whose feet stand on the screen point (sx, sy), outlined so it reads on any ground
+const crew = (sx, sy, o, pal = SPIDER) => pix(sx - 38 * S, sy - 62 * S, 76 * S, 72 * S, (c, k) => spider(c, k, {z: ZS, ...o, x: sx, y: sy - 8 * ZS}), {pal, outline: K.ink});
 
 function layout() {
-  lines = W > H ? ['COMING SOON'] : ['COMING', 'SOON'];
-  titleW = Math.max(...lines.map(textW)) * 2;
-  titleH = lines.length * 14 + (lines.length - 1) * 5;
-  const total = 7 + 8 + titleH + 10 + 7;
-  u = Math.max(1, Math.floor(Math.min(W * .74 / titleW, W * .9 / textW(STAND), H * .78 / total)));
-  ox = W >> 1; oy = H >> 1;
-  topY = -(total >> 1); titleTop = topY + 15;
-  const lw = Math.ceil(W / u) + 2, lh = Math.ceil(H / u) + 2, rnd = seeded(7);
-  span = [lw, lh];
-  stars = Array.from({length: Math.min(420, lw * lh / 120 | 0)}, () => {
-    const z = rnd() < .12 ? 2 : rnd() < .45 ? 1 : 0, c = STAR[rnd() * STAR.length | 0];
-    return {x: rnd() * lw, y: rnd() * lh | 0, z, c: z === 2 ? c : mix(c, '#000000', z ? .5 : .78), hi: mix(c, P.cream, .4), ph: rnd() * 6.28};
+  const d = devicePixelRatio || 1, top = document.querySelector('main').getBoundingClientRect().bottom * d;
+  wide = W > H * 1.15;
+  const bw = wide ? 460 : 214, up = wide ? 172 : 172, down = wide ? 92 : 222, fit = Math.min(W / bw, (H - top) / (up + down));
+  U = Math.max(2, Math.floor(fit)); S = Math.max(.75, fit / U); ZS = Z * S;
+  OX = Math.round(W / U / 2 - (wide ? 14 : 10) * S);
+  OY = Math.round(top / U + (up + Math.max(4, ((H - top) / U / S - up - down) * .45)) * S);
+  L = wide ? { // ground positions in world units; cart: where the carrier picks a box up and puts it down
+    plan: [-150, 44], fore: [-62, 66], from: [-20, 56], to: [54, 34], cart: [[16, 62], [44, 44]], mach: [96, 12, 0], crane: {x: 150, y: -40, tip: 50, tx: 92}
+  } : {
+    plan: [176, 188], fore: [156, 197], flip: true, from: [40, 84], to: [54, 34], cart: [[74, 96], [67, 66]], mach: [54, -14, 9], crane: null
+  };
+}
+
+function ground() {
+  smooth(c => {
+    const [lx, ly] = iso(16, 8), r = (wide ? 330 : 230) * S;
+    c.save(); c.translate(lx, ly); c.scale(1, .5); // a soft pool of light on the floor
+    const lp = c.createRadialGradient(0, 0, 0, 0, 0, r);
+    lp.addColorStop(0, 'rgba(50,50,62,.55)'); lp.addColorStop(.55, 'rgba(30,30,38,.3)'); lp.addColorStop(1, 'rgba(20,20,26,0)');
+    c.fillStyle = lp; c.fillRect(-r, -r, 2 * r, 2 * r); c.restore();
+    const gr = c.createRadialGradient(lx, ly, 0, lx, ly, r);
+    gr.addColorStop(0, '#2c2c36'); gr.addColorStop(.6, '#1b1b22'); gr.addColorStop(1, 'rgba(27,27,34,0)');
+    c.strokeStyle = gr; c.lineWidth = .45;
+    for (let i = -384; i <= 384; i += 24) {
+      c.beginPath(); c.moveTo(...iso(i, -384)); c.lineTo(...iso(i, 384)); c.stroke();
+      c.beginPath(); c.moveTo(...iso(-384, i)); c.lineTo(...iso(384, i)); c.stroke();
+    }
   });
-  scan = document.createElement('canvas'); scan.width = 1; scan.height = 3;
-  const s = scan.getContext('2d'); s.fillStyle = 'rgba(0,0,0,.34)'; s.fillRect(0, 2, 1, 1);
-  scan = g.createPattern(scan, 'repeat');
+}
+
+function pad(c) { // the concrete pad with its hazard edge
+  poly(c, [iso(-70, -32), iso(90, -32), iso(90, 34), iso(-70, 34)], 'rgba(0,0,0,.35)');
+  ibox(c, -66, -28, 0, 150, 56, 9, ['#2c2c35', '#202027', '#17171c']);
+  hazard(c, [iso(-66, 28, 0), iso(84, 28, 0), iso(84, 28, 9), iso(-66, 28, 9)]);
+  hazard(c, [iso(84, -28, 0), iso(84, 28, 0), iso(84, 28, 9), iso(84, -28, 9)]);
+  line(c, 0, [iso(-66, 28, 9), iso(84, 28, 9), iso(84, -28, 9)], .5 * S, '#4a4a58');
+}
+
+function bead(c, heat) { // the weld along the front's top right corner, in face units: a rippled bead, glowing near the torch
+  const {s, r} = DEV, pts = [];
+  for (let a = -Math.PI / 2; a < WA; a += .07) pts.push([s - r + r * Math.cos(a), r + r * Math.sin(a)]);
+  pts.push(WELD);
+  const len = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1])), total = len.reduce((a, b) => a + b);
+  c.lineCap = 'round';
+  for (let i = 1, at = 0; i < pts.length; at += len[i - 1], i++) {
+    const hot = heat * clamp(1 - (total - at - len[i - 1] / 2) / 8, 0, 1); // 1 at the torch, 0 eight units back
+    c.lineWidth = 1.9; c.strokeStyle = hot > .7 ? mixHex(P.gold, P.cream, (hot - .7) / .3) : hot > .35 ? mixHex(P.orange, P.gold, (hot - .35) / .35) : mixHex('#857559', '#c4400c', hot / .35);
+    c.beginPath(); c.moveTo(...pts[i - 1]); c.lineTo(...pts[i]); c.stroke();
+    if (hot < .2 && i % 2) ell(c, ...pts[i], .55, .55, '#b3a283'); // ripples on the cooled part
+  }
+}
+
+function build(c, p, heat, wipe) { // the device on its pad, the bead the welder lays, the screen's light
+  poly(c, [iso(-46, 10, 9), iso(46, 10, 9), iso(50, 17, 9), iso(-42, 17, 9)], 'rgba(0,0,0,.3)');
+  onFace(c, DEV.x, DEV.y, DEV.z, c => {
+    device(c, 0, {x: 0, y: 0, s: DEV.s, d: [16, -16], screen: (c, k, x, y, w, h) => {
+      progress(c, k, x, y, w, h, p);
+      // the strip the wiper keeps clean shines a little brighter
+      c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = `rgba(255,255,255,${.05 + .04 * Math.max(0, wipe)})`;
+      poly(c, [[x, y + 3], [x + 14, y], [x + 21, y], [x, y + 10]], c.fillStyle); c.restore();
+    }});
+    bead(c, heat);
+  });
+  c.save(); c.globalCompositeOperation = 'lighter'; c.translate(...iso(0, 24, 9)); c.scale(1, .5); // the screen's light on the pad
+  const sg = c.createRadialGradient(0, 0, 0, 0, 0, 60 * S); sg.addColorStop(0, 'rgba(213,250,88,.09)'); sg.addColorStop(1, 'rgba(213,250,88,0)');
+  c.fillStyle = sg; c.fillRect(-60 * S, -60 * S, 120 * S, 120 * S); c.restore();
+}
+
+function tower(c, [x0, x1], front) { // one scaffold tower, in two halves so whoever stands on it is drawn between them
+  const {y0, y1, z0, lv, rail, top} = SC, post = (x, y, col) => seg(c, [x, y, z0], [x, y, top], 1.4, col);
+  const ring = (z, sides, col, w = 1) => sides.forEach(([a, b]) => seg(c, [...a, z], [...b, z], w, col));
+  const BACK = [[[x0, y0], [x1, y0]], [[x0, y0], [x0, y1]]], FRONT = [[[x0, y1], [x1, y1]], [[x1, y0], [x1, y1]]];
+  if (!front) {
+    post(x0, y0, K.steelLo);
+    for (const z of [...lv, rail, top]) ring(z, BACK, K.steelLo);
+    seg(c, [x0, y0, z0], [x1, y0, lv[0]], .7, K.steelLo); seg(c, [x1, y0, lv[0]], [x0, y0, lv[1]], .7, K.steelLo);
+    post(x1, y0, K.steel); post(x0, y1, K.steel);
+    for (const z of lv) ibox(c, x0, y0, z, x1 - x0, y1 - y0, 2, PLANK);
+    return;
+  }
+  post(x1, y1, K.steel);
+  for (const z of [...lv, top]) ring(z, FRONT, K.steel);
+  ring(rail, FRONT, K.steel, 1.1); ring((lv[1] + rail) / 2 + 1, FRONT, K.steel, .7);
+  seg(c, [x0, y1, z0], [x1, y1, lv[0]], .7, K.steel); seg(c, [x1, y1, lv[0]], [x0, y1, lv[1]], .7, K.steel);
+  seg(c, [x1, y1, z0], [x1, y0, lv[0]], .7, K.steel); seg(c, [x1, y0, lv[0]], [x1, y1, lv[1]], .7, K.steel);
+}
+const tie = (c, y, col) => seg(c, [LEFT[1], y, SC.top], [RIGHT[0], y, SC.top], 1, col); // the tube joining the towers over the device
+
+function crane(c, o, t) { // a tower crane: mast, jib over the site, a crate on the hook. Returns the crate's top centre
+  const {x, y, tip, tx} = o, w = 10, top = 156, yc = y + w / 2, cw = 36;
+  shade(c, x + w / 2, y + w / 2, 0, 24, .4);
+  ibox(c, x - 6, y - 6, 0, w + 12, w + 12, 7, CONC);
+  lattice(c, [x, y + w], [x, y], 7, top, K.goldLo); lattice(c, [x + w, y], [x, y], 7, top, K.goldLo);
+  seg(c, [x, y, 7], [x, y, top], 1.2, K.goldLo);
+  seg(c, [x + w, y, 7], [x + w, y, top], 1.4, P.gold); seg(c, [x, y + w, 7], [x, y + w, top], 1.4, P.gold);
+  lattice(c, [x, y + w], [x + w, y + w], 7, top, P.gold); lattice(c, [x + w, y + w], [x + w, y], 7, top, P.gold);
+  seg(c, [x + w, y + w, 7], [x + w, y + w, top], 1.4, P.gold);
+  // counter-jib with its weight, the tower head and its ties
+  ibox(c, x + w, y + 1, top, cw, w - 2, 2.5, GOLD);
+  ibox(c, x + w + cw - 13, y, top + 2.5, 12, w, 11, CONC);
+  const apex = [x + w / 2, yc, top + 26];
+  for (const [ax, ay] of [[x, y], [x + w, y], [x, y + w], [x + w, y + w]]) seg(c, [ax, ay, top], apex, .9, P.gold);
+  seg(c, apex, [tip + 24, yc, top + 4.5], .45, K.steel); seg(c, apex, [x + w + cw - 7, yc, top + 13.5], .45, K.steel);
+  const lit = still || t % 1.4 < .7, [ax, ay] = iso(...apex); // the warning light on top
+  ell(c, ax, ay - 1.4 * S, 1.5 * S, 1.5 * S, lit ? P.red : K.redLo);
+  if (lit) { c.save(); c.globalCompositeOperation = 'lighter'; glow(c, 0, ax, ay - 1.4 * S, 9 * S, .5); c.restore(); }
+  // the jib: back chord, top chord, lacing, front chord
+  const zt = xx => top + 3 + 6 * (xx - tip) / (x - tip);
+  seg(c, [x, y, top], [tip, y, top], .9, K.goldLo);
+  seg(c, [x, yc, zt(x)], [tip, yc, zt(tip)], .9, P.gold);
+  for (let i = x; i > tip + 3; i -= 6) { seg(c, [i, y + w, top], [i - 3, yc, zt(i - 3)], .55, P.gold); seg(c, [i - 3, yc, zt(i - 3)], [i - 6, y + w, top], .55, P.gold); }
+  seg(c, [x, y + w, top], [tip, y + w, top], 1.1, P.gold);
+  ibox(c, x - 9, y + 1, top - 12, 9, w - 2, 10, ['#efe9dc', '#d9d0be', '#b8ae99']); // the cab
+  onFace(c, x - 9, y + w - 1, top - 3, c => rr(c, 1.5, 1, 6, 5, .5, '#2b3a4a'));
+  // trolley, ropes, hook, slings and the crate, swinging a little
+  const sw = still ? 0 : Math.sin(t * .9) * 1.6, hz = top - 48 + (still ? 0 : Math.sin(t * .6) * 1.5), cz = hz - 24, s = 11, cx = tx + sw;
+  ibox(c, tx - 3, y + 1, top - 3, 6, w - 2, 3, [K.steel, K.steelLo, '#3a3f48']);
+  for (const dy of [-1, 1]) seg(c, [tx, yc + dy, top - 3], [cx, yc + dy, hz + 2], .4, ROPE);
+  ibox(c, cx - 2, yc - 2, hz - 2, 4, 4, 4, GOLD);
+  for (const [dx, dy] of [[-s, -s], [s, -s]]) seg(c, [cx, yc, hz - 2], [cx + dx, yc + dy, cz + 14], .4, ROPE);
+  ibox(c, cx - s, yc - s, cz, 2 * s, 2 * s, 14, CRATE);
+  for (const zz of [cz + 4.7, cz + 9.3]) { seg(c, [cx - s, yc + s, zz], [cx + s, yc + s, zz], .35, K.woodLo); seg(c, [cx + s, yc + s, zz], [cx + s, yc - s, zz], .35, '#4a2f15'); }
+  for (const [dx, dy] of [[-s, s], [s, s]]) seg(c, [cx, yc, hz - 2], [cx + dx, yc + dy, cz + 14], .4, ROPE);
+  return iso(cx, yc, cz + 14);
+}
+
+function machine(c, mx, my, mz, end) { // the welding machine, its cable up the right tower's front post to the welder
+  shade(c, mx + 11, my + 8, mz, 18, .4);
+  ibox(c, mx, my, mz, 22, 16, 15, ['#ff8f86', P.red, K.redLo]);
+  onFace(c, mx, my + 16, mz + 15, c => { rr(c, 2, 2, 18, 9, .8, K.redLo); ell(c, 7, 6.5, 3, 3, P.cream); line(c, 0, [[7, 6.5], [8.6, 4.6]], .6, K.redLo); ell(c, 14.5, 4.5, 1.4, 1.4, K.maskLo); ell(c, 14.5, 8.5, 1.4, 1.4, K.maskLo); });
+  for (const hx of [mx + 5, mx + 17]) seg(c, [hx, my + 8, mz + 15], [hx, my + 8, mz + 19], .8, K.steelLo);
+  seg(c, [mx + 5, my + 8, mz + 19], [mx + 17, my + 8, mz + 19], .9, K.steelLo);
+  const a = iso(mx + 4, my + 16, mz + 4), b = iso(RIGHT[1] + 1, SC.y1 + 1, SC.z0 + 1), top = iso(RIGHT[1] + 1, SC.y1 + 1, SC.lv[1] + 4);
+  line(c, 0, [...curve(a, [(a[0] + b[0]) / 2, Math.max(a[1], b[1]) + 6 * S], b, 10), top, ...curve(top, [(top[0] + end[0]) / 2, Math.max(top[1], end[1]) + 3 * S], end, 8)], 1.1 * S, K.redLo);
+}
+
+function plan(x, y) { // the easel, turned a little towards the viewer, with the device's blueprint pinned on it
+  const e = [3 / Math.sqrt(10), -1 / Math.sqrt(10)], n = [-e[1], e[0]]; // along the board, and out of its face
+  const at = (s, m, z) => iso(x + e[0] * s + n[0] * m, y + e[1] * s + n[1] * m, z);
+  const w = 60, z0 = 26, h = 60, k = 2, lw = 2.4 * S;
+  pix(...bounds([at(w / 2, -28, 0), at(0, -2, z0 + h), at(w, -2, z0)]), (c, k) => { // back leg, board edges
+    line(c, k, [at(w / 2, -1, z0 + h - 6), at(w / 2, -28, 0)], lw, K.woodLo);
+    poly(c, [at(w, 0, z0), at(w, -2, z0), at(w, -2, z0 + h), at(w, 0, z0 + h)], K.woodLo);
+    poly(c, [at(0, 0, z0 + h), at(0, -2, z0 + h), at(w, -2, z0 + h), at(w, 0, z0 + h)], K.wood);
+  }, {k, pal: PLAN});
+  // the sheet is drawn flat in board pixels, then slanted onto the board (one pixel down every four across)
+  const [fx, fy] = at(0, 0, z0 + h), X0 = Math.floor(fx / k) * k, Y0 = Math.floor(fy / k) * k;
+  const BW = Math.round(w * 4 / Math.sqrt(10) * S / k), BH = Math.round(h * S / k);
+  pix(X0, Y0, BW * k, BH * k, (c, k) => {
+    const px = (i, j, col, w = 1, h = 1) => { c.fillStyle = col; c.fillRect(X0 + i * k, Y0 + j * k, w * k, h * k); };
+    const draw = (pts, col, closed = true) => line(c, k, (closed ? [...pts, pts[0]] : pts).map(([i, j]) => [X0 + (i + .5) * k, Y0 + (j + .5) * k]), k, col);
+    const box = (i, j, w, h, col) => draw([[i, j], [i + w - 1, j], [i + w - 1, j + h - 1], [i, j + h - 1]], col);
+    px(0, 0, K.wood, BW, BH); px(1, 1, K.bp, BW - 2, BH - 2);
+    for (let i = 4; i < BW - 1; i += 4) px(i, 1, K.bpHi, 1, BH - 2);
+    for (let j = 4; j < BH - 1; j += 4) px(1, j, K.bpHi, BW - 2, 1);
+    // the device in line: front view with its screen and light, side view, two dimensions and a title block
+    const F = Math.min(BH - 11, Math.round(BW * .48)), fx = 4, fy = 3, D = Math.max(3, Math.round(F * .17)), sx = fx + F + 3, g = Math.round(F * .11);
+    draw(rrPts(fx, fy, F - 1, F - 1, Math.max(2, Math.round(F * .17))), K.bpInk);
+    box(fx + g, fy + g, F - 2 * g, Math.round(F * .64), K.bpLine);
+    draw([[fx + g + 2, fy + g + 4], [fx + g + 4, fy + g + 2]], K.bpLine, false); draw([[fx + g + 2, fy + g + 7], [fx + g + 7, fy + g + 2]], K.bpLine, false);
+    px(fx + (F >> 1), fy + Math.round(F * .885), K.bpInk);
+    box(sx, fy, D, F, K.bpInk);
+    const wy = fy + F + 3; px(fx, wy, K.bpInk, F, 1); px(fx, wy - 1, K.bpInk, 1, 3); px(fx + F - 1, wy - 1, K.bpInk, 1, 3);
+    const vx = sx + D + 2; px(vx, fy, K.bpInk, 1, F); px(vx - 1, fy, K.bpInk, 3, 1); px(vx - 1, fy + F - 1, K.bpInk, 3, 1);
+    const tw = 11, th = 5, tx = BW - 2 - tw, ty = BH - 2 - th;
+    box(tx, ty, tw, th, K.bpInk); px(tx + 4, ty, K.bpInk, 1, th); px(tx + 1, ty + 2, K.bpLine, 2, 1); px(tx + 6, ty + 2, K.bpLine, 3, 1);
+  }, {k, pal: PLAN, shear: .25, outline: K.ink});
+  pix(...bounds([at(-2, 5, z0), at(w + 2, 0, z0), at(3, 12, 0), at(w - 3, 12, 0)]), (c, k) => { // tray, front legs
+    poly(c, [at(-2, 0, z0), at(w + 2, 0, z0), at(w + 2, 4, z0), at(-2, 4, z0)], K.boxHi);
+    poly(c, [at(-2, 4, z0 - 3), at(w + 2, 4, z0 - 3), at(w + 2, 4, z0), at(-2, 4, z0)], K.wood);
+    poly(c, [at(w + 2, 0, z0 - 3), at(w + 2, 4, z0 - 3), at(w + 2, 4, z0), at(w + 2, 0, z0)], K.woodLo);
+    for (const s of [9, w - 9]) line(c, k, [at(s, 2, z0 - 3), at(s < w / 2 ? s - 6 : s + 6, 12, 0)], lw, K.wood);
+  }, {k, pal: PLAN});
+}
+
+function napper(sx, sy, t) { // asleep, sitting on the point (sx, sy)
+  const zs = Math.max(2, Math.round(2 * S));
+  pix(sx - 38 * S, sy - 78 * S, 80 * S, 92 * S, (c, k) => {
+    spider(c, k, {x: sx, y: sy - 9 * S, z: ZS, legs: SIT, shut: true, fan: 0, arms: [[[-5, 4], [-4.6, 9]], [[5, 4], [4.6, 9]]], palp: Math.sin(t * 2) > .7 ? .5 : 0});
+    for (let i = 0; i < 2; i++) { const a = still ? i / 2 : (t / 2.6 + i / 2) % 1; ptext(c, 'z', Math.round(sx + (10 + a * 14) * S), Math.round(sy - (26 + a * 24) * S), zs, a < .6 ? K.lid : K.legBack); }
+  }, {pal: SPIDER, outline: K.ink});
+}
+
+function broom(c, x, y) { // lying on the floor along +y: handle, binding, bristles (world units)
+  seg(c, [x, y, .8], [x, y + 15, .8], .9, K.wood);
+  ibox(c, x - 2.4, y + 15, 0, 4.8, 6, 1.6, [K.hatHi, P.gold, K.hatLo]);
+  seg(c, [x - 2, y + 15.4, 1.7], [x + 2, y + 15.4, 1.7], .6, P.red);
+}
+function sweep(c, q, sw, t) { // the broom held at the right side, its head swishing over the floor and raising dust (spider units)
+  const bx = 9.6 + sw, by = 7;
+  line(c, q, [[3.6, -7.2], [bx, by]], .9, K.wood);
+  poly(c, [[bx - 1.6, by - .6], [bx + 1.4, by - .2], [bx + 2.8 + sw * .3, by + 2.4], [bx - 2.6 + sw * .3, by + 2.4]], P.gold);
+  line(c, q, [[bx - 1.5, by - .4], [bx + 1.3, by]], .6, P.red);
+  for (let i = 0; i < 3; i++) { const a = (t * 1.8 + i / 3) % 1, r = .55 + a * .45; ell(c, bx + (i - 1) * 2.6 + sw * a, by + 1.8 - a * 5, r, r, a < .5 ? K.paper : K.steel); }
+}
+
+function wiper(t, wipe) { // dangles on its silk from the tie over the device and squeegees the glass
+  const sw = still ? 0 : Math.sin(t * 1.3) * .8, hx = 10.2 + 2.4 * wipe, hy = 5 + 2.6 * wipe; // the face slopes down to the right, so the hand reaches down to stay on the glass
+  const top = iso(-26, SC.y1, SC.top), [bx, by] = iso(-26 + sw, 14, 85);
+  smooth(c => line(c, 0, [top, [bx, by - 7.6 * ZS]], .35 * S, SILK));
+  pix(bx - 34 * S, by - 30 * S, 82 * S, 54 * S, (c, k) => spider(c, k, {x: bx, y: by, z: ZS, legs: HANG, fan: 0, look: [1, -.4],
+    arms: [[[-5.6, -1.6], [-1, -7.4]], [[7.4, -.4], [hx, hy]]],
+    item: (c, q) => {
+      line(c, q, [[hx, hy], [hx + 1.2, hy - 3.6]], .9, K.steel); line(c, q, [[hx - 1.8, hy - 4.6], [hx + 4.2, hy - 2.4]], 1.4, P.blue);
+      const f = wipe - .75; // where a stroke ends, the clean glass twinkles
+      if (f > 0) { const [sx, sy] = [hx + 5.6, hy - 3.4], r = .6 + f * 7; line(c, q, [[sx - r, sy], [sx + r, sy]], .6, K.white); line(c, q, [[sx, sy - r], [sx, sy + r]], .6, K.white); }
+    }
+  }), {pal: SPIDER, outline: K.ink});
 }
 
 function draw(t) {
-  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-  const [lw, lh] = span, x0 = -(lw >> 1), y0 = -(lh >> 1);
-  for (const s of stars) {
-    const x = x0 + Math.floor(((s.x - (still ? 0 : t * [1.5, 3.5, 7][s.z])) % lw + lw) % lw), y = y0 + s.y;
-    const bright = !still && Math.sin(t * (1.2 + s.z) + s.ph) > .82;
-    cell(x, y, bright ? s.hi : s.c);
-    if (bright && s.z === 2) { cell(x - 1, y, s.c); cell(x + 1, y, s.c); cell(x, y - 1, s.c); cell(x, y + 1, s.c); }
-  }
-
-  if (still || t > .3) { // the wordmark
-    let x = -(textW(BRAND) >> 1);
-    for (const ch of BRAND) { for (const [fx, fy] of GL[ch].px) cell(x + fx, topY + fy, ch === '.' ? P.lime : P.cream); x += GL[ch].w + 1; }
-  }
-
-  const glint = still ? -1e9 : (t - 2.6) % 3.8, gpos = glint >= 0 && glint < .7 ? glint / .7 * (titleW + titleH + 12) - titleH - 6 : -1e9;
-  let i = 0, cursor = null;
-  lines.forEach((line, li) => {
-    const lx = -(textW(line) * 2 >> 1), ly = titleTop + li * 19;
-    let x = lx;
-    for (const ch of line) {
-      const at = TYPE_AT + i++ * TYPE_STEP;
-      if (still || t >= at) {
-        const p = still ? 1 : Math.min(1, (t - at) / .22), y = ly - Math.round(9 * (1 - p) ** 3);
-        for (const [fx, fy] of GL[ch].px) cell(x + fx * 2 + 2, y + fy * 2 + 2, '#14307a', 2, 2);
-        for (const [fx, fy] of GL[ch].px) cell(x + fx * 2 + 1, y + fy * 2 + 1, P.blue, 2, 2);
-        for (const [fx, fy] of GL[ch].px) for (let r = 0; r < 2; r++) {
-          const cx = x + fx * 2, cy = y + fy * 2 + r, d = (cx - (-(titleW >> 1))) - (cy - titleTop) - gpos;
-          cell(cx, cy, ROWS[fy * 2 + r][d >= 0 && d < 3 ? 1 : 0], 2, 1);
-        }
-      } else if (!cursor) cursor = [x, ly];
-      x += (GL[ch].w + 1) * 2;
-    }
+  const p = still ? .99 : Math.min(.99, .87 + t * .005), items = [], add = (d, fn) => items.push({d, fn});
+  // the welder's rhythm: a long pass with the mask down, then a breather while the bead cools
+  const weld = still || t % 9 < 7.2, arc = weld && Math.sin(t * 40) > -.3, heat = weld ? 1 : Math.max(0, 1 - (t % 9 - 7.2) / 1.2);
+  const wipe = still ? .4 : Math.sin(t * 2.6);
+  ground();
+  if (L.crane) add(-999, () => { let seat; smooth(c => { seat = crane(c, L.crane, t); }); napper(...seat, t); }); // furthest back; the napper rides its crate
+  add(-500, () => smooth(c => { pad(c); tower(c, LEFT, false); tower(c, LEFT, true); tie(c, SC.y0, K.steelLo); }));
+  add(0, () => smooth(c => build(c, p, heat, wipe)));
+  add(20, () => { smooth(c => tie(c, SC.y1, K.steel)); wiper(t, wipe); });
+  // the welder on the right tower's top plank holds the torch to the device's top right edge
+  const W = iso(DEV.x + WELD[0], DEV.y, DEV.z - WELD[1]), fx = W[0] - TORCH[0] * ZS, fy = W[1] - (TORCH[1] - 8) * ZS, zf = SC.lv[1] + 2;
+  const wd = (fx - OX) / S, ws = 2 * ((fy - OY) / S + zf), wx = (ws + wd) / 2, wy = (ws - wd) / 2; // its feet, back in world units
+  add(30, () => smooth(c => tower(c, RIGHT, false)));
+  add(31, () => smooth(c => machine(c, ...L.mach, [fx + 3 * ZS, fy - 2 * ZS])));
+  add(66, () => {
+    smooth(c => shade(c, wx, wy, zf, 13, .35));
+    crew(fx, fy, {mask: weld ? 1 : 2, glow: arc, fan: 0, look: [-1, 0], arms: [[[-8.4, -.4], [-12.4, 2.4]], weld ? null : [[6, -2], [8.4, -6.6]]],
+      item: (c, q) => { line(c, q, [[-12.4, 2.4], [-15.4, 3.8]], 1.4, K.steelLo); line(c, q, [[-15.4, 3.8], [...TORCH]], .9, K.steel); if (weld) ell(c, ...TORCH, .9, .9, K.white); }});
   });
-  if (cursor && t > TYPE_AT - .4 && (t * 4 | 0) % 2 === 0) cell(cursor[0], cursor[1] + 15, P.lime, 12, 2);
-
-  if (still || (t > BLINK_AT && (t - BLINK_AT) % 1.2 < .8)) {
-    let x = -(textW(STAND) >> 1);
-    for (const ch of STAND) { for (const [fx, fy] of GL[ch].px) cell(x + fx, topY + 7 + 8 + titleH + 10 + fy, P.teal); x += GL[ch].w + 1; }
+  add(92, () => smooth(c => tower(c, RIGHT, true)));
+  // the boxes: the carrier takes them one by one from the full pallet to the empty one by the scaffold. Then it picks up
+  // the broom lying by the empty pallet and sweeps the path it walked, back and forth
+  const [a0, a1] = L.cart, leg = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) / 16, trip = 2 * leg + 1.4;
+  const tb = still ? 3 * trip + leg * .5 : t, n = Math.floor(tb / trip), ct = tb % trip, done = n >= BOXES, td = tb - BOXES * trip;
+  const left = BOXES - Math.min(BOXES, n + 1), put = done ? BOXES : n + (ct >= leg + .35 ? 1 : 0); // a box leaves the pallet as the trip starts
+  const [px0, py0] = L.from, [qx0, qy0] = L.to, side = Math.sign((a1[0] - a1[1]) - (a0[0] - a0[1])); // side: which way a1 lies on screen
+  add(px0 + py0 + 26, () => smooth(c => { pallet(c, px0, py0, left); if (!done || td < .5) broom(c, px0 + 29, py0 + 3); }));
+  add(qx0 + qy0 + 26, () => smooth(c => pallet(c, qx0, qy0, put)));
+  let f, o;
+  if (!done) {
+    const out = ct < leg, home = ct > leg + .7 && ct < 2 * leg + .7, loaded = ct < leg + .35;
+    f = out ? ct / leg : home ? 1 - (ct - leg - .7) / leg : ct < leg + .7 ? 1 : 0;
+    o = {step: out || home ? (t * 2.2) % 1 : null, look: [side * (out ? 1 : home ? -1 : 0), 0], arms: loaded ? [[[-6, -2.4], [-4.6, -6.6]], [[6, -2.4], [4.6, -6.6]]] : null,
+      item: loaded ? (c, q) => { cubeIso(c, 0, -15.4, 5.6, 5, CARD); line(c, q, [[-2.8, -16.8], [2.8, -14]], .7, K.tape); } : null};
+  } else {
+    const u = Math.max(0, td - .5) * 5 / (leg * 16); // 5 world units a second, there and back
+    f = 1 - Math.abs(u % 2 - 1);
+    o = td < .5 ? {arms: [[[-6, 2], [-4.4, 7.6]], [[6, 2], [4.4, 7.6]]], look: [-side, .6]} // bending for the broom
+      : {step: (t * 1.4) % 1, look: [u % 2 < 1 ? side : -side, .5], arms: [null, [[8, 1], [6.6, -1]]], item: (c, q) => sweep(c, q, Math.sin(t * 7) * 1.4, t)};
   }
-  g.fillStyle = scan; g.fillRect(0, 0, W, H);
+  const cw = [a0[0] + (a1[0] - a0[0]) * f, a0[1] + (a1[1] - a0[1]) * f];
+  add(cw[0] + cw[1], () => {
+    const [cx, cy] = iso(...cw);
+    smooth(c => shade(c, ...cw, 0, 13, .35));
+    crew(cx, cy, {fan: 0, ...o}, [...SPIDER, ...CARD, K.tape]);
+  });
+  // the plan, and the foreman who keeps checking it and shows off its fan when the work is right
+  const [bx, by] = L.plan;
+  add(bx + by + 19, () => { smooth(c => shade(c, bx + 28 - 2, by - 9 - 6, 0, 38, .3)); plan(bx, by); });
+  const [ox, oy] = L.fore, ft = still ? 0 : t % 8, fan = ft < 5.6 ? 0 : ft < 6 ? (ft - 5.6) / .4 : ft < 7.3 ? 1 : ft < 7.7 ? 1 - (ft - 7.3) / .4 : 0, point = ft > 1.4 && ft < 4.6;
+  add(ox + oy, () => {
+    const [sx, sy] = iso(ox, oy);
+    smooth(c => shade(c, ox, oy, 0, 13, .35));
+    crew(sx, sy, {hat: true, fan, flip: L.flip, look: point ? [-1, -1] : [1, -1], arms: [point ? [[-7.6, -1.6], [-11, -4]] : [[-6.6, 0], [-9, 1.4]], fan > .5 ? [[7, -3], [9, -8.6]] : null],
+      palp: Math.sin(t * 7) > .9 ? .6 : 0, item: (c, q) => point ? line(c, q, [[-11, -4], [-17, -9]], .8, K.wood) : line(c, q, [[-9, 1.4], [-12, 8]], .8, K.wood)});
+  });
+  items.sort((a, b) => a.d - b.d).forEach(it => it.fn());
+  if (weld) { // sparks bounce off the device and die on the plank; the arc lights everything around it
+    pix(W[0] - 34 * S, W[1] - 40 * S, 96 * S, 90 * S, (c, k) => sparks(c, k, still ? 3.3 : t, ...W, 60, 1, fy + 2 * S), {k: 1});
+    g.save(); g.globalCompositeOperation = 'lighter'; smooth(c => { glow(c, 0, ...W, 44 * S, .4 + .12 * Math.sin(t * 31)); if (arc) glow(c, 0, ...W, 9 * S, .8); }); g.restore();
+  }
 }
-
-// ---- frame loop, pause, resize ----
-function fit() {
-  const d = devicePixelRatio || 1;
-  W = Math.round(innerWidth * d); H = Math.round(innerHeight * d);
-  cv.width = W; cv.height = H; cv.style.width = W / d + 'px'; cv.style.height = H / d + 'px';
-  layout();
-}
-function tick(now) {
-  if (last) clock += Math.min(.1, (now - last) / 1e3);
-  last = now; draw(clock);
-  if (!paused) requestAnimationFrame(tick);
-}
-fit();
-if (paused) draw(clock); else requestAnimationFrame(tick);
-addEventListener('resize', () => { fit(); if (paused) draw(clock); });
-const btn = document.querySelector('.pause');
-if (!still) {
-  btn.hidden = false;
-  btn.onclick = () => { paused = !paused; btn.setAttribute('aria-pressed', paused); if (!paused) { last = 0; requestAnimationFrame(tick); } };
-}
+run(layout, draw);
 </script>
 </body>
 </html>
