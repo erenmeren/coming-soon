@@ -14,17 +14,11 @@ main{position:relative;z-index:1;padding:clamp(36px,8vh,88px) 24px 0;text-align:
 h1{margin:0;font-size:clamp(46px,7.2vw,108px);font-weight:700;letter-spacing:-.045em;line-height:.95}
 main p{margin:.65em 0 0;font-size:clamp(16px,1.5vw,21px);color:#8e8a97}
 canvas{position:fixed;left:0;top:0}
-.pause{position:fixed;right:16px;bottom:16px;z-index:2;box-sizing:border-box;width:44px;height:44px;padding:0;border:2px solid #fff3d6;background:#0a0a0c;color:#fff3d6;opacity:.5;cursor:pointer}
-.pause:hover,.pause:focus-visible{opacity:1}
-.pause:focus-visible{outline:2px solid #d5fa58;outline-offset:3px}
-.pause::before{content:"";position:absolute;left:13px;top:12px;width:14px;height:16px;background:linear-gradient(90deg,currentColor 5px,transparent 5px 9px,currentColor 9px)}
-.pause[aria-pressed=true]::before{left:15px;width:12px;background:currentColor;clip-path:polygon(0 0,4px 0,4px 2px,8px 2px,8px 4px,12px 4px,12px 12px,8px 12px,8px 14px,4px 14px,4px 16px,0 16px)}
 </style>
 </head>
 <body>
 <main><h1>Coming soon.</h1><p>The crew is on it.</p></main>
 <canvas aria-hidden="true"></canvas>
-<button class="pause" type="button" aria-label="Pause animation" aria-pressed="false" hidden></button>
 <script>
 // crew.js: shared by crew-a/b/c.html. Palette, frame loop, the pixel pipeline, the spider crew, the device and props.
 // Everything is drawn in "cells". The same drawing runs two ways: smooth on the page canvas (k = 0), or into a
@@ -221,20 +215,25 @@ const LEG = [ // right side [hip, knee, foot]; the left side mirrors. Leg I (ind
 ];
 const HANG = [LEG[0], [[5, 1.2], [9, -1], [10.4, 5]], [[5.4, -.6], [10.6, -3.6], [12.6, 3]], [[4.2, -2.6], [8, -6.2], [11, -4.4]]];
 const SIT = [LEG[0], [[5, 1.2], [8.4, 1.6], [8.8, 8.4]], [[5.4, -.6], [10.2, -1.4], [11.4, 5]], [[4.2, -2.6], [8.2, -4.4], [12, -2.6]]];
-const SPIDER = [K.ink, K.body, K.bodyHi, K.bodyLo, K.legBack, K.leg, K.eye, K.lid, K.ring, P.teal, P.blue, P.orange, K.orangeLo, P.red, P.cream, K.white,
-  P.gold, K.hatLo, K.hatHi, K.mask, K.maskLo, K.visor, K.visorHi, K.steel, K.steelLo, K.wood, K.woodLo, K.paper];
+const KIT = [P.gold, K.hatLo, K.hatHi, K.mask, K.maskLo, K.visor, K.visorHi, K.steel, K.steelLo, K.wood, K.woodLo, K.paper]; // hats, masks, tools
+const SPIDER = [K.ink, K.body, K.bodyHi, K.bodyLo, K.legBack, K.leg, K.eye, K.lid, K.ring, P.teal, P.blue, P.orange, K.orangeLo, P.red, P.cream, K.white, ...KIT];
+// a spider's colours. fan: [rim, field, chevron, spot]; body: [lo, mid, hi]; band: the two stripes under the eyes. SKIN is the original
+const SKIN = {fan: [P.teal, P.blue, P.orange, P.red], body: [K.bodyLo, K.body, K.bodyHi], leg: K.leg, legBack: K.legBack, tip: P.cream, band: [P.orange, P.red], ring: K.ring, lid: K.lid, palp: P.cream};
+const EYES = +(new URLSearchParams(location.search).get('goz') ?? 2); // shortcut: picks the eye style to compare (0 the old ringed ones); drop once one is chosen
+const skinPal = s => [K.ink, K.eye, K.white, P.cream, ...KIT, ...Object.values(s).flat()]; // only its own colours, so edges never snap to another spider's
 // o: {x, y, z (zoom: cells per spider unit), step (walk phase, or null), legs: [[hip, knee, foot] x4] (right side),
 //     arms: [left, right] as [knee, hand] in spider units (null: standing), look: [dx, dy], shut, fan: 0..1 (null: none),
-//     hat, mask: 0 | 1 down | 2 up, glow (visor lit), palp (twitch), item(c, k) drawn under the arms, in spider units}
+//     hat, mask: 0 | 1 down | 2 up, glow (visor lit), palp (twitch), skin, item(c, k) drawn under the arms and back(c, k) behind everything, in spider units}
 function spider(c, k, o) {
-  const z = o.z || 1, q = k / z, px = k > 0, legs = o.legs || LEG; // q: one pixel, in spider units
+  const z = o.z || 1, q = k / z, px = k > 0, legs = o.legs || LEG, C = o.skin || SKIN; // q: one pixel, in spider units
   c.save(); c.translate(px ? Math.round(o.x) : o.x, px ? Math.round(o.y) : o.y); c.scale(o.flip ? -z : z, z);
+  if (o.back) o.back(c, q);
   if (o.fan != null) { // the abdomen flap, peeking over the head (0) or raised (1)
     const f = o.fan, cy = -3 - 6 * f, rx = 6.4 + 2.6 * f, ry = 4.6 + 3.2 * f;
-    ell(c, 0, cy, rx, ry, P.teal);
-    ell(c, 0, cy + .5, rx * .76, ry * .72, P.blue);
-    poly(c, [[-rx * .62, cy - ry * .05], [0, cy + ry * .5], [rx * .62, cy - ry * .05], [rx * .36, cy - ry * .42], [0, cy + ry * .02], [-rx * .36, cy - ry * .42]], P.orange);
-    ell(c, 0, cy - ry * .42, rx * .2, ry * .2, P.red);
+    ell(c, 0, cy, rx, ry, C.fan[0]);
+    ell(c, 0, cy + .5, rx * .76, ry * .72, C.fan[1]);
+    poly(c, [[-rx * .62, cy - ry * .05], [0, cy + ry * .5], [rx * .62, cy - ry * .05], [rx * .36, cy - ry * .42], [0, cy + ry * .02], [-rx * .36, cy - ry * .42]], C.fan[2]);
+    ell(c, 0, cy - ry * .42, rx * .2, ry * .2, C.fan[3]);
   }
   for (const s of [-1, 1]) for (let i = 3; i >= 1; i--) {
     let [h, kn, f] = legs[i];
@@ -243,28 +242,38 @@ function spider(c, k, o) {
       f = [f[0] + up * .8, f[1] - up * 2.4]; kn = [kn[0], kn[1] - up];
     }
     const pts = [h, kn, f].map(([x, y]) => [s * x, y]);
-    line(c, q, pts, 1.35, i === 1 ? K.leg : K.legBack);
-    if (i === 2) { const [a, b] = [pts[1], pts[2]]; line(c, q, [[a[0] + (b[0] - a[0]) * .8, a[1] + (b[1] - a[1]) * .8], b], 1.35, P.cream); }
+    line(c, q, pts, 1.35, i === 1 ? C.leg : C.legBack);
+    if (i === 2) { const [a, b] = [pts[1], pts[2]]; line(c, q, [[a[0] + (b[0] - a[0]) * .8, a[1] + (b[1] - a[1]) * .8], b], 1.35, C.tip); }
   }
   // body, lit from the top left; face colours stay on the head
-  ell(c, 0, 0, 6.2, 4.6, K.bodyLo);
-  ell(c, -.5, -.5, 5.6, 4, K.body);
-  ell(c, -2.2, -2.4, 2.2, 1.2, K.bodyHi);
+  ell(c, 0, 0, 6.2, 4.6, C.body[0]);
+  ell(c, -.5, -.5, 5.6, 4, C.body[1]);
+  ell(c, -2.2, -2.4, 2.2, 1.2, C.body[2]);
   c.save(); c.beginPath(); c.ellipse(0, 0, 6.2, 4.6, 0, 0, 7); c.clip();
-  rr(c, -7, 1.6, 14, 1.4, 0, P.orange);
-  rr(c, -7, 3, 14, 1, 0, P.red);
+  rr(c, -7, 1.6, 14, 1.4, 0, C.band[0]);
+  rr(c, -7, 3, 14, 1, 0, C.band[1]);
   c.restore();
   const [lx, ly] = (o.look || [0, 0]).map(v => v * .5);
   for (const s of [-1, 1]) {
     const ex = s * 2.6, ey = -.6;
-    if (o.shut) { line(c, q, [[ex - 1.6, ey], [ex, ey + .8], [ex + 1.6, ey]], .8, K.lid); continue; }
-    ell(c, ex, ey, 2.9, 2.9, K.ring);
+    if (o.shut) { line(c, q, [[ex - 1.6, ey], [ex, ey + .8], [ex + 1.6, ey]], .8, C.lid); continue; }
+    const gl = px ? Math.max(.75, q / 2) : .65, gs = px ? Math.max(.5, q * .45) : .45; // glints: the old big one, a small one
+    if (EYES === 0) { // ringed, the side eye on the outer corner
+      ell(c, ex, ey, 2.9, 2.9, C.ring);
+      ell(c, ex, ey, 2.2, 2.2, K.eye);
+      ell(c, s * 5, -2.2, .9, .9, K.eye);
+      ell(c, ex - .8 + lx, ey - .9 + ly, gl, gl, P.cream);
+      continue;
+    }
+    if (EYES === 3) { ell(c, s * 2.7, ey, 2.1, 1.5, K.eye); ell(c, s * 2.7 - .8 + lx, ey - .4 + ly, gs, gs, P.cream); continue; } // narrow: a level, focused look
     ell(c, ex, ey, 2.2, 2.2, K.eye);
-    ell(c, s * 5, -2.2, .9, .9, K.eye);
-    ell(c, ex - .8 + lx, ey - .9 + ly, px ? Math.max(.75, q / 2) : .65, px ? Math.max(.75, q / 2) : .65, P.cream);
+    if (EYES === 1) { // a flat lid over the top third: a level, steady look
+      c.save(); c.beginPath(); c.ellipse(ex, ey, 2.3, 2.3, 0, 0, 7); c.clip(); rr(c, ex - 2.5, ey - 2.5, 5, 1.7, 0, C.body[0]); c.restore();
+      ell(c, ex - .9 + lx, ey + .1 + ly, gs, gs, P.cream);
+    } else ell(c, ex - .8 + lx, ey - .8 + ly, gs, gs, P.cream); // plain and round
   }
-  ell(c, -1.7, 4.4 - (o.palp || 0), 1.2, 1.3, P.cream); // the white palps, one twitching
-  ell(c, 1.7, 4.4, 1.2, 1.3, P.cream);
+  ell(c, -1.7, 4.4 - (o.palp || 0), 1.2, 1.3, C.palp); // the white palps, one twitching
+  ell(c, 1.7, 4.4, 1.2, 1.3, C.palp);
   if (o.hat) {
     c.save(); c.beginPath(); c.rect(-8, -12, 16, 8.4); c.clip();
     ell(c, 0, -3.6, 5.6, 4.6, K.hatLo);
@@ -286,7 +295,7 @@ function spider(c, k, o) {
   const arms = o.arms || [null, null];
   for (const s of [-1, 1]) {
     const a = arms[s < 0 ? 0 : 1], [h, kn, f] = legs[0];
-    line(c, q, a ? [[s * h[0], h[1]], ...a] : [h, kn, f].map(([x, y]) => [s * x, y]), 1.35, K.leg);
+    line(c, q, a ? [[s * h[0], h[1]], ...a] : [h, kn, f].map(([x, y]) => [s * x, y]), 1.35, C.leg);
   }
   c.restore();
 }
@@ -415,7 +424,7 @@ function shadow(c, x, y, rx) { c.fillStyle = 'rgba(0,0,0,.55)'; c.beginPath(); c
 // World units go through iso(); S (cells per world unit) lets the scene fill the screen while U stays a whole pixel.
 const Z = 2, BOXES = 8;
 const CARD = [K.boxHi, K.box, K.boxLo], CRATE = ['#b98a55', K.wood, K.woodLo], GOLD = [K.hatHi, P.gold, K.goldLo];
-const CONC = ['#55555f', '#43434c', '#32323a'], PLANK = ['#b5824e', K.wood, K.woodLo], ROPE = '#c9ccd4', SILK = '#d9dce6';
+const CONC = ['#55555f', '#43434c', '#32323a'], PLANK = ['#b5824e', K.wood, K.woodLo], ROPE = '#c9ccd4', SILK = '#e4e7f0', RUBBER = '#454b59';
 const PLAN = [K.bp, K.bpHi, K.bpLine, K.bpInk, K.wood, K.woodLo, K.boxHi];
 // the scaffold: a tower on each side of the device, tied together over its top; planks on lv
 const SC = {y0: -16, y1: 16, z0: 9, lv: [49, 89], rail: 101, top: 127}, LEFT = [-62, -50], RIGHT = [52, 74];
@@ -424,6 +433,13 @@ const WA = -.61, WELD = [DEV.s - DEV.r + DEV.r * Math.cos(WA), DEV.r + DEV.r * M
 const TORCH = [-16.6, 4.6]; // the torch tip, in spider units
 // boxes on a pallet: two layers of four, in the order they are stacked
 const SLOTS = [[0, 0, 0], [13, 0, 0], [0, 13, 0], [13, 13, 0], [0, 0, 1], [13, 0, 1], [0, 13, 1], [13, 13, 1]];
+// the carrier's path: a line across the screen just in front of the pallet. X = x - y says where on it (world units)
+const PATH = 148, onPath = X => [(PATH + X) / 2, (PATH - X) / 2];
+// the wiper's round: three pulls of the squeegee across the glass, right to left with the hand leading and the blade upright,
+// each a row lower (it lets out a little silk); after each it lifts the squeegee off and takes it back to the right. Then up again
+const RUN = [32, 50], ROWS = [18, 26, 34], BLADE = 7, LEAN = -4, PULL = 1.1, RESET = .6; // face units: where the blade's middle goes; BLADE: half its length; LEAN: the handle's lean along the glass
+const WT = ROWS.length * (PULL + RESET), SCR = {x: DEV.s * .11, y: DEV.s * .11, w: DEV.s * .78, h: DEV.s * .64}; // SCR: the screen on the face, as device() lays it out
+console.assert(RUN.every(u => u > SCR.x + 2 && u < SCR.x + SCR.w - 2) && ROWS.every(v => v - BLADE > SCR.y && v + BLADE < SCR.y + SCR.h), 'the squeegee leaves the glass');
 let OX, OY, S, ZS, wide, L;
 const iso = (x, y, z = 0) => [OX + (x - y) * S, OY + ((x + y) / 2 - z) * S];
 const seg = (c, a, b, w, col) => line(c, 0, [iso(...a), iso(...b)], w * S, col); // a straight tube between two world points
@@ -457,14 +473,31 @@ function pallet(c, x, y, count) { // a pallet with its first count slots filled
   ibox(c, x, y, 0, 26, 26, 4, PLANK);
   for (const [i, j, l] of SLOTS.slice(0, count)) carton(c, x + i + .5, y + j + .5, 4 + l * 10, 12, 10);
 }
-function cubeIso(c, x, y, s, h, cols) { // a small iso box in plain units (inside a sprite): top centre (x, y), half width s
-  poly(c, [[x - s, y], [x, y + s / 2], [x, y + s / 2 + h], [x - s, y + h]], cols[1]);
-  poly(c, [[x, y + s / 2], [x + s, y], [x + s, y + h], [x, y + s / 2 + h]], cols[2]);
-  poly(c, [[x, y - s / 2], [x + s, y], [x, y + s / 2], [x - s, y]], cols[0]);
-}
 const bounds = (pts, m = 4) => { const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]); return [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) - Math.min(...xs) + 2 * m, Math.max(...ys) - Math.min(...ys) + 2 * m]; };
 // a crew member whose feet stand on the screen point (sx, sy), outlined so it reads on any ground
-const crew = (sx, sy, o, pal = SPIDER) => pix(sx - 38 * S, sy - 62 * S, 76 * S, 72 * S, (c, k) => spider(c, k, {z: ZS, ...o, x: sx, y: sy - 8 * ZS}), {pal, outline: K.ink});
+const crew = (sx, sy, o, extra = []) => pix(sx - 38 * S, sy - 62 * S, 76 * S, 72 * S, (c, k) => spider(c, k, {z: ZS, ...o, x: sx, y: sy - 8 * ZS}), {pal: [...skinPal(o.skin || SKIN), ...extra], outline: K.ink});
+const reach = (s, h) => { // a front leg (s: -1 left, 1 right) as [knee, hand] reaching for the point h, no longer than the leg is
+  const hip = [3.4 * s, 2.4], d = Math.hypot(h[0] - hip[0], h[1] - hip[1]), m = Math.min(1, 11.5 / d), e = [hip[0] + (h[0] - hip[0]) * m, hip[1] + (h[1] - hip[1]) * m];
+  return [[(hip[0] + e[0]) / 2 + 2 * s, (hip[1] + e[1]) / 2 - 1], e];
+};
+// every crew member is a different peacock spider (?renk=b shows the second set)
+const SKINS = {
+  a: { // after real Maratus species
+    fore: SKIN, // M. volans: the original
+    weld: {fan: ['#f1ede4', '#3a3a45', '#f1ede4', '#3a3a45'], body: ['#3a3a45', '#5c5c6a', '#868695'], leg: '#8a8a98', legBack: '#62626f', tip: '#f1ede4', band: ['#f1ede4', '#3a3a45'], ring: '#9a9aa8', lid: '#c0c0cc', palp: '#f1ede4'}, // M. sceletus, grey and white
+    wipe: {fan: [P.red, P.blue, P.red, P.blue], body: ['#18285a', '#26408a', '#3d62c2'], leg: '#5a78c8', legBack: '#3a529a', tip: P.cream, band: [P.red, P.cream], ring: '#5a78c8', lid: '#8fa6e6', palp: P.cream}, // M. jactatus, red and blue
+    carry: {fan: [P.orange, P.teal, P.blue, P.orange], body: ['#3a2417', '#5c3a24', '#8a5a36'], leg: '#a87342', legBack: '#76502c', tip: P.cream, band: [P.cream, P.orange], ring: '#a87342', lid: '#c99a6a', palp: P.cream}, // M. speciosus, orange fringe
+    nap: {fan: [P.lime, '#ff5fa2', P.gold, P.blue], body: ['#163a32', '#225548', '#33806b'], leg: '#4f9a80', legBack: '#356b59', tip: P.cream, band: [P.gold, '#ff5fa2'], ring: '#4f9a80', lid: '#86c9b0', palp: P.cream} // M. robinsoni, the rainbow one
+  },
+  b: { // bright: one strong colour each
+    fore: {fan: [P.orange, P.red, P.gold, P.cream], body: ['#1c2f8a', '#2b4fd0', '#5a7dff'], leg: '#4a6cf0', legBack: '#2f49b0', tip: P.cream, band: [P.gold, P.orange], ring: '#4a6cf0', lid: '#9db0ff', palp: P.cream},
+    weld: {fan: [P.gold, P.orange, P.cream, P.red], body: ['#7a1a14', '#c0302a', '#ef5a4c'], leg: '#e0574a', legBack: '#a3342b', tip: P.cream, band: [P.gold, P.cream], ring: '#e0574a', lid: '#ff9c93', palp: P.cream},
+    wipe: {fan: [P.blue, P.cream, P.blue, P.lime], body: ['#0b5a54', '#14968b', '#3fd0c2'], leg: '#33bfb1', legBack: '#1e8a80', tip: P.cream, band: [P.cream, P.blue], ring: '#33bfb1', lid: '#8ff3e0', palp: P.cream},
+    carry: {fan: [P.gold, P.orange, P.red, P.gold], body: ['#1d5a25', '#2f8a3a', '#56c062'], leg: '#4fb35c', legBack: '#357d40', tip: P.cream, band: [P.gold, P.orange], ring: '#4fb35c', lid: '#a6e3ae', palp: P.cream},
+    nap: {fan: [P.teal, P.lime, P.gold, P.teal], body: ['#5e1a4c', '#9a2f7c', '#d05aa8'], leg: '#c2509f', legBack: '#8a3a72', tip: P.cream, band: [P.cream, P.teal], ring: '#c2509f', lid: '#f0a6d6', palp: P.cream}
+  }
+};
+const CREW = SKINS[new URLSearchParams(location.search).get('renk')] || SKINS.a;
 
 function layout() {
   const d = devicePixelRatio || 1, top = document.querySelector('main').getBoundingClientRect().bottom * d;
@@ -473,15 +506,16 @@ function layout() {
   U = Math.max(2, Math.floor(fit)); S = Math.max(.75, fit / U); ZS = Z * S;
   OX = Math.round(W / U / 2 - (wide ? 14 : 10) * S);
   OY = Math.round(top / U + (up + Math.max(4, ((H - top) / U / S - up - down) * .45)) * S);
-  L = wide ? { // ground positions in world units; drop: where the carrier stands to stack a box, dir: its way off screen
-    plan: [-150, 44], fore: [-62, 66], to: [54, 34], drop: [64, 72], dir: [.7071, .7071], mach: [96, 12, 0], crane: {x: 150, y: -40, tip: 50, tx: 92}
+  L = wide ? { // ground positions in world units
+    plan: [-150, 44], fore: [-62, 66], to: [54, 34], mach: [96, 12, 0], crane: {x: 150, y: -40, tip: 50, tx: 92}
   } : {
-    plan: [176, 188], fore: [156, 197], flip: true, to: [54, 34], drop: [67, 66], dir: [-.7071, .7071], mach: [54, -14, 9], crane: null
+    plan: [176, 188], fore: [156, 197], flip: true, to: [54, 34], mach: [96, 12, 0], crane: null
   };
-  // how far the carrier walks from the drop before it is wholly off screen (its sprite: 38 either side, 62 above the feet)
-  let s = 0, q;
-  do { s++; q = iso(L.drop[0] + L.dir[0] * s, L.drop[1] + L.dir[1] * s); } while (q[0] > -38 * S && q[0] < W / U + 38 * S && q[1] < H / U + 62 * S);
-  L.walk = s;
+  // the carrier stops left of each box's slot, so the box lands within reach, and leaves by the left edge for the next one
+  L.stops = SLOTS.map(([i, j]) => L.to[0] + i - L.to[1] - j - 15);
+  let X = Math.min(...L.stops);
+  while (iso(...onPath(X))[0] > -38 * S) X--; // its sprite reaches 38 either side of its feet
+  L.off = X;
 }
 
 function ground() {
@@ -523,15 +557,18 @@ function bead(c, heat) { // the weld along the front's top right corner, in face
   }
 }
 
-function build(c, p, heat, wipe) { // the device on its pad, the bead the welder lays, the screen's light
+function stroke(t) { // u, v: the blade's middle (face units); off: how far it is off the glass; spark: [u, v, 0..1] where the row it just wiped twinkles
+  const f = still ? PULL * .45 : t % WT, r = Math.floor(f / (PULL + RESET)), g = f - r * (PULL + RESET), v = ROWS[r];
+  if (g < PULL) return {u: RUN[1] + (RUN[0] - RUN[1]) * ease(g / PULL), v, off: 0};
+  const e = ease((g - PULL) / RESET), n = ROWS[(r + 1) % ROWS.length]; // off the glass, back to the right a row lower (or up to the first), on again
+  return {u: RUN[0] + (RUN[1] - RUN[0]) * e, v: v + (n - v) * e, off: 2 * Math.sin(Math.PI * e), spark: [(RUN[0] + RUN[1]) / 2, v - 3, (g - PULL) / RESET]};
+}
+console.assert(ROWS.flatMap((_, r) => [r * (PULL + RESET) + PULL, (r + 1) * (PULL + RESET)]).every(b => ['u', 'v', 'off'].every(k => Math.abs(stroke(b - 1e-6)[k] - stroke(b + 1e-6)[k]) < .01)), 'the squeegee jumps');
+
+function build(c, p, heat) { // the device on its pad, the bead the welder lays, the screen's light
   poly(c, [iso(-46, 10, 9), iso(46, 10, 9), iso(50, 17, 9), iso(-42, 17, 9)], 'rgba(0,0,0,.3)');
   onFace(c, DEV.x, DEV.y, DEV.z, c => {
-    device(c, 0, {x: 0, y: 0, s: DEV.s, d: [16, -16], screen: (c, k, x, y, w, h) => {
-      progress(c, k, x, y, w, h, p);
-      // the strip the wiper keeps clean shines a little brighter
-      c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = `rgba(255,255,255,${.05 + .04 * Math.max(0, wipe)})`;
-      poly(c, [[x, y + 3], [x + 14, y], [x + 21, y], [x, y + 10]], c.fillStyle); c.restore();
-    }});
+    device(c, 0, {x: 0, y: 0, s: DEV.s, d: [16, -16], screen: (c, k, x, y, w, h) => progress(c, k, x, y, w, h, p)});
     bead(c, heat);
   });
   c.save(); c.globalCompositeOperation = 'lighter'; c.translate(...iso(0, 24, 9)); c.scale(1, .5); // the screen's light on the pad
@@ -597,14 +634,45 @@ function crane(c, o, t) { // a tower crane: mast, jib over the site, a crate on 
   return iso(cx, yc, cz + 14);
 }
 
-function machine(c, mx, my, mz, end) { // the welding machine, its cable up the right tower's front post to the welder
+function machine(c, mx, my, mz) { // the welding machine; cable() runs its lead up to the welder
   shade(c, mx + 11, my + 8, mz, 18, .4);
   ibox(c, mx, my, mz, 22, 16, 15, ['#ff8f86', P.red, K.redLo]);
   onFace(c, mx, my + 16, mz + 15, c => { rr(c, 2, 2, 18, 9, .8, K.redLo); ell(c, 7, 6.5, 3, 3, P.cream); line(c, 0, [[7, 6.5], [8.6, 4.6]], .6, K.redLo); ell(c, 14.5, 4.5, 1.4, 1.4, K.maskLo); ell(c, 14.5, 8.5, 1.4, 1.4, K.maskLo); });
   for (const hx of [mx + 5, mx + 17]) seg(c, [hx, my + 8, mz + 15], [hx, my + 8, mz + 19], .8, K.steelLo);
   seg(c, [mx + 5, my + 8, mz + 19], [mx + 17, my + 8, mz + 19], .9, K.steelLo);
-  const a = iso(mx + 4, my + 16, mz + 4), b = iso(RIGHT[1] + 1, SC.y1 + 1, SC.z0 + 1), top = iso(RIGHT[1] + 1, SC.y1 + 1, SC.lv[1] + 4);
-  line(c, 0, [...curve(a, [(a[0] + b[0]) / 2, Math.max(a[1], b[1]) + 6 * S], b, 10), top, ...curve(top, [(top[0] + end[0]) / 2, Math.max(top[1], end[1]) + 3 * S], end, 8)], 1.1 * S, K.redLo);
+}
+
+// the welding lead, as world points: out of the machine and along the floor (over the pad's side if the machine stands off it) to the
+// right tower's front corner post and up it, round it twice on the way to the first level; hooked over that level's side rail at both ends and
+// sagging between; round the side's brace up to the top plank, over its corner and across the plank to the welder's feet.
+// Returned in runs by where they are drawn: [inside the tower, under the welder; behind a pipe it wraps; in front of the tower]
+function cable([mx, my, mz], feet) {
+  const [x0, x1] = RIGHT, {y0, y1, z0, lv} = SC, [wx, wy, wz] = feet, pts = [];
+  const mix = (a, b, s) => a.map((v, i) => v + (b[i] - v) * s), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const unit = a => a.map(v => v / Math.hypot(...a)), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const put = (p, k = p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1 ? 0 : 2) => pts.push([...p, k]);
+  const bend = (a, m, b, n = 8) => { for (let i = 1; i <= n; i++) put(mix(mix(a, m, i / n), mix(m, b, i / n), i / n)); return b; }; // on to b, curving past m
+  const coil = (a, b, turns, th) => { // round the pipe a-b; u: the side facing the viewer, v: across it
+    const d = unit(a.map((v, i) => b[i] - v)), u = unit(d.map((v, i) => 1 - v * dot([1, 1, 1], d))), v = cross(d, u);
+    const at = s => { const t = th + 2 * Math.PI * turns * s; return [mix(a, b, s).map((q, i) => q + 1.6 * (Math.cos(t) * u[i] + Math.sin(t) * v[i])), Math.cos(t) > 0 ? 2 : 1]; };
+    return {start: at(0)[0], end: at(1)[0], go() { for (let i = 0, n = Math.round(turns * 18); i <= n; i++) put(...at(i / n)); }};
+  };
+  let p = [mx + 4, my + 16, mz + 4]; put(p);
+  p = bend(p, [mx + 4, my + 18.5, mz + 1.5], [mx + 3, my + 19, mz + .4], 4);
+  if (mz < z0) { p = bend(p, [92, 30, .4], [84.6, 22, .4]); p = bend(p, [84.8, 21.8, z0 - 2], [84.3, 21.6, z0 + .4], 4); } // up the pad's side
+  const post = coil([x1, y1, Math.max(z0 + 2, mz + 17)], [x1, y1, lv[0] - 4], 2, -.3), foot = [post.start[0], post.start[1], z0 + .4]; // the wraps start clear of the machine
+  bend(p, [(p[0] + foot[0]) / 2 + 2, (p[1] + foot[1]) / 2 + 2, z0 + .4], foot); put(post.start); post.go();
+  const a = [x1 + 1.3, y1 - 3.5, lv[0] + 1], b = [x1 + 1.3, y0 + 3.5, lv[0] + 1]; // where it hangs from the side rail
+  bend(post.end, [x1 + 1.6, y1 - 1, lv[0] - 2], a, 6);
+  for (let i = 1; i <= 24; i++) { const s = i / 24; put([x1 + 1.3, a[1] + (b[1] - a[1]) * s, a[2] - 44 * s * (1 - s)]); } // the sag, 11 deep
+  const brace = coil([x1, y0 + 3.2, lv[0] + 4], [x1, y1 - 3.2, lv[1] - 4], 2, 0);
+  bend(b, [x1 + 1.6, y0 + 3.4, lv[0] + 2], brace.start, 5); brace.go();
+  p = bend(brace.end, [x1 + 1, y1 + .5, lv[1] + 3], [x1 - 2, y1 - 2, wz + .4], 6); // over the corner onto the plank
+  p = bend(p, [wx + 2, y1 - 4, wz + .4], [wx + 6, wy + 6, wz + .4]);
+  bend(p, [wx + 9, wy + 1, wz + .4], [wx + 2, wy - 1, wz + 1.5]);
+  const runs = [[], [], []]; let run = null; // each run starts where the one before it ends, so the cable stays whole
+  for (const q of pts) { if (!run || run.k !== q[3]) { const last = run && run.pts.at(-1); run = {k: q[3], pts: last ? [last] : []}; runs[run.k].push(run.pts); } run.pts.push(q.slice(0, 3)); }
+  return runs;
 }
 
 function plan(x, y) { // the easel, turned a little towards the viewer, with the device's blueprint pinned on it
@@ -647,11 +715,11 @@ function plan(x, y) { // the easel, turned a little towards the viewer, with the
 }
 
 function napper(sx, sy, t) { // asleep, sitting on the point (sx, sy)
-  const zs = Math.max(2, Math.round(2 * S));
+  const zs = Math.max(2, Math.round(2 * S)), C = CREW.nap;
   pix(sx - 38 * S, sy - 78 * S, 80 * S, 92 * S, (c, k) => {
-    spider(c, k, {x: sx, y: sy - 9 * S, z: ZS, legs: SIT, shut: true, fan: 0, arms: [[[-5, 4], [-4.6, 9]], [[5, 4], [4.6, 9]]], palp: Math.sin(t * 2) > .7 ? .5 : 0});
-    for (let i = 0; i < 2; i++) { const a = still ? i / 2 : (t / 2.6 + i / 2) % 1; ptext(c, 'z', Math.round(sx + (10 + a * 14) * S), Math.round(sy - (26 + a * 24) * S), zs, a < .6 ? K.lid : K.legBack); }
-  }, {pal: SPIDER, outline: K.ink});
+    spider(c, k, {x: sx, y: sy - 9 * S, z: ZS, legs: SIT, shut: true, fan: 0, skin: C, arms: [[[-5, 4], [-4.6, 9]], [[5, 4], [4.6, 9]]], palp: Math.sin(t * 2) > .7 ? .5 : 0});
+    for (let i = 0; i < 2; i++) { const a = still ? i / 2 : (t / 2.6 + i / 2) % 1; ptext(c, 'z', Math.round(sx + (10 + a * 14) * S), Math.round(sy - (26 + a * 24) * S), zs, a < .6 ? C.lid : C.legBack); }
+  }, {pal: skinPal(C), outline: K.ink});
 }
 
 function sweep(c, q, sw, t) { // the broom held at the right side, its head swishing over the floor and raising dust (spider units)
@@ -662,65 +730,79 @@ function sweep(c, q, sw, t) { // the broom held at the right side, its head swis
   for (let i = 0; i < 3; i++) { const a = (t * 1.8 + i / 3) % 1, r = .55 + a * .45; ell(c, bx + (i - 1) * 2.6 + sw * a, by + 1.8 - a * 5, r, r, a < .5 ? K.paper : K.steel); }
 }
 
-function wiper(t, wipe) { // dangles on its silk from the tie over the device and squeegees the glass
-  const sw = still ? 0 : Math.sin(t * 1.3) * .8, hx = 10.2 + 2.4 * wipe, hy = 5 + 2.6 * wipe; // the face slopes down to the right, so the hand reaches down to stay on the glass
-  const top = iso(-26, SC.y1, SC.top), [bx, by] = iso(-26 + sw, 14, 85);
-  smooth(c => line(c, 0, [top, [bx, by - 7.6 * ZS]], .35 * S, SILK));
-  pix(bx - 34 * S, by - 30 * S, 82 * S, 54 * S, (c, k) => spider(c, k, {x: bx, y: by, z: ZS, legs: HANG, fan: 0, look: [1, -.4],
-    arms: [[[-5.6, -1.6], [-1, -7.4]], [[7.4, -.4], [hx, hy]]],
-    item: (c, q) => {
-      line(c, q, [[hx, hy], [hx + 1.2, hy - 3.6]], .9, K.steel); line(c, q, [[hx - 1.8, hy - 4.6], [hx + 4.2, hy - 2.4]], 1.4, P.blue);
-      const f = wipe - .75; // where a stroke ends, the clean glass twinkles
-      if (f > 0) { const [sx, sy] = [hx + 5.6, hy - 3.4], r = .6 + f * 7; line(c, q, [[sx - r, sy], [sx + r, sy]], .6, K.white); line(c, q, [[sx, sy - r], [sx, sy + r]], .6, K.white); }
+function wiper(t) { // hangs on its silk from the tie and pulls a squeegee across the glass: blade upright and flat on it, handle out to its hand
+  const C = CREW.wipe, w = stroke(t), o = w.off, at = (u, v, d = 0) => iso(DEV.x + u, DEV.y + d, DEV.z - v); // a point on the glass, or d in front of it
+  // its right front leg reaches out past the others to the handle: stretched at the start of a pull, bent at its end; the body swings a little with it
+  const reachAt = u => 9.4 + 4.2 * (u - RUN[0]) / (RUN[1] - RUN[0]), hand = [reachAt(w.u), 4], [hx, hy] = at(w.u + LEAN, w.v, 6 + o), bx = hx - hand[0] * ZS, by = hy - hand[1] * ZS;
+  const su = ([X, Y]) => [(X - bx) / ZS, (Y - by) / ZS]; // a page point in its units
+  // the silk: fixed to the tie with a little Y over the middle of its swing, then one thread down to its back
+  const mid = (RUN[0] + RUN[1]) / 2, ax = DEV.x + mid + LEAN - 2 * reachAt(mid), j = iso(ax, SC.y1, SC.top - 3), tl = iso(ax - 3, SC.y1, SC.top), tr = iso(ax + 3, SC.y1, SC.top), end = [bx, by - 7 * ZS];
+  pix(...bounds([tl, tr, end]), (c, k) => { line(c, k, [tl, j, end], k, SILK); line(c, k, [tr, j], k, SILK); }, {pal: [SILK, K.ink], outline: K.ink});
+  // the squeegee: rubber on the glass, the channel just in front of it, the handle out to the hand, leaning the way it is pulled
+  const hub = su(at(w.u, w.v, 1.2 + o)), grip = hub.map((h, i) => h + (hand[i] - h) * .55);
+  const rub = [su(at(w.u, w.v - BLADE, o)), su(at(w.u, w.v + BLADE, o))], bar = [su(at(w.u, w.v - BLADE - .4, o + .8)), su(at(w.u, w.v + BLADE + .4, o + .8))];
+  const sp = w.spark && su(at(w.spark[0], w.spark[1])), corners = [at(w.u, w.v - BLADE - 2, o), at(w.u + 2, w.v + BLADE + 2, o), [bx - 34 * S, by - 24 * S], [bx + 34 * S, by + 24 * S]];
+  pix(...bounds(sp ? [...corners, at(w.spark[0] - 4, w.spark[1]), at(w.spark[0] + 4, w.spark[1])] : corners), (c, k) => spider(c, k, {x: bx, y: by, z: ZS, legs: HANG, fan: 0, skin: C, look: [1, .5],
+    arms: [[[-5.6, -1.6], [-1, -7.4]], reach(1, hand)], // one hand on its silk, the other on the handle
+    back: (c, q) => {
+      if (sp) { const r = .4 + 1.8 * Math.sin(Math.PI * w.spark[2]); line(c, q, [[sp[0] - r, sp[1]], [sp[0] + r, sp[1]]], .6, K.white); line(c, q, [[sp[0], sp[1] - r], [sp[0], sp[1] + r]], .6, K.white); } // the clean glass twinkles
+      line(c, q, rub, q, RUBBER); line(c, q, bar, 1.3, P.gold);
+      for (const [x, y] of bar) rr(c, x - .7, y - .5, 1.4, 1, .3, K.goldLo);
+      line(c, q, [hub, grip], .8, K.steel); line(c, q, [grip, hand], 1.1, RUBBER);
     }
-  }), {pal: SPIDER, outline: K.ink});
+  }), {pal: [...skinPal(C), RUBBER, K.goldLo], outline: K.ink});
 }
 
 function draw(t) {
   const p = still ? .99 : Math.min(.99, .87 + t * .005), items = [], add = (d, fn) => items.push({d, fn});
   // the welder's rhythm: a long pass with the mask down, then a breather while the bead cools
   const weld = still || t % 9 < 7.2, arc = weld && Math.sin(t * 40) > -.3, heat = weld ? 1 : Math.max(0, 1 - (t % 9 - 7.2) / 1.2);
-  const wipe = still ? .4 : Math.sin(t * 2.6);
   ground();
   if (L.crane) add(-999, () => { let seat; smooth(c => { seat = crane(c, L.crane, t); }); napper(...seat, t); }); // furthest back; the napper rides its crate
   add(-500, () => smooth(c => { pad(c); tower(c, LEFT, false); tower(c, LEFT, true); tie(c, SC.y0, K.steelLo); }));
-  add(0, () => smooth(c => build(c, p, heat, wipe)));
-  add(20, () => { smooth(c => tie(c, SC.y1, K.steel)); wiper(t, wipe); });
+  add(0, () => smooth(c => build(c, p, heat)));
+  add(20, () => { smooth(c => tie(c, SC.y1, K.steel)); wiper(t); });
   // the welder on the right tower's top plank holds the torch to the device's top right edge
   const W = iso(DEV.x + WELD[0], DEV.y, DEV.z - WELD[1]), fx = W[0] - TORCH[0] * ZS, fy = W[1] - (TORCH[1] - 8) * ZS, zf = SC.lv[1] + 2;
   const wd = (fx - OX) / S, ws = 2 * ((fy - OY) / S + zf), wx = (ws + wd) / 2, wy = (ws - wd) / 2; // its feet, back in world units
   add(30, () => smooth(c => tower(c, RIGHT, false)));
-  add(31, () => smooth(c => machine(c, ...L.mach, [fx + 3 * ZS, fy - 2 * ZS])));
+  add(31, () => smooth(c => machine(c, ...L.mach)));
+  const lead = cable(L.mach, [wx, wy, zf]); // under the welder, behind the pipes it wraps (darker), in front of the tower
+  [32, 67, 93].forEach((d, k) => add(d, () => smooth(c => lead[k].forEach(r => line(c, 0, r.map(q => iso(...q)), 1.1 * S, k === 1 ? K.redLo : P.red)))));
   add(66, () => {
     smooth(c => shade(c, wx, wy, zf, 13, .35));
-    crew(fx, fy, {mask: weld ? 1 : 2, glow: arc, fan: 0, look: [-1, 0], arms: [[[-8.4, -.4], [-12.4, 2.4]], weld ? null : [[6, -2], [8.4, -6.6]]],
+    crew(fx, fy, {mask: weld ? 1 : 2, glow: arc, fan: 0, skin: CREW.weld, look: [-1, 0], arms: [[[-8.4, -.4], [-12.4, 2.4]], weld ? null : [[6, -2], [8.4, -6.6]]],
       item: (c, q) => { line(c, q, [[-12.4, 2.4], [-15.4, 3.8]], 1.4, K.steelLo); line(c, q, [[-15.4, 3.8], [...TORCH]], .9, K.steel); if (weld) ell(c, ...TORCH, .9, .9, K.white); }});
   });
   add(92, () => smooth(c => tower(c, RIGHT, true)));
-  // the boxes: the carrier brings them one by one from off screen and stacks them on the pallet by the scaffold. When the
-  // pallet is full it comes back with a broom and sweeps the floor in front of the pad, back and forth
-  const [ux, uy] = L.dir, leg = L.walk / 16, trip = 2 * leg + 1.6; // 16 world units a second; .7 s at the pallet, .9 s off screen
-  const tb = still ? 3 * trip + leg * .9 : t + leg * .7, n = Math.floor(tb / trip), ct = tb % trip, td = tb - BOXES * trip;
-  const [qx0, qy0] = L.to, put = Math.min(BOXES, n + (ct >= leg + .35 ? 1 : 0)); // the box goes down half way through the stop
+  // the boxes: the carrier walks in sideways from the left edge with one on its back, stops beside the pallet, lifts the box
+  // over onto its slot and goes back for the next. When the pallet is full it comes back with a broom and sweeps its path
+  const SPEED = 30 * Math.SQRT2, STOP = 1.5, walkOf = n => (L.stops[n] - L.off) / SPEED; // 30 world units a second: a scuttle
+  const trip = 2 * Math.max(...SLOTS.map((_, n) => walkOf(n))) + STOP + .9; // every trip takes as long; .9 s or more off screen
+  const tb = still ? 3 * trip + walkOf(3) + .75 : t + walkOf(0) * .7, n = Math.floor(tb / trip), ct = tb % trip, td = tb - BOXES * trip;
+  const [qx0, qy0] = L.to, wn = n < BOXES ? walkOf(n) : 0, put = Math.min(BOXES, n + (ct >= wn + 1.05 ? 1 : 0)); // the box lands 1.05 s into the stop
   add(qx0 + qy0 + 26, () => smooth(c => pallet(c, qx0, qy0, put)));
-  const away = [Math.sign(ux - uy), Math.sign(ux + uy) * .6], back = [-away[0], -away[1]]; // where it looks walking out and in
-  let at = null, sd = 0, o; // at: how far out along L.dir (null: off screen); sd: how far it has swept to the left
+  let X = null, o = {}, box = null; // X: where it is on its path (null: off screen); box: the corner of the box it holds that carton() takes
   if (n < BOXES) {
-    const loaded = ct < leg + .35, walk = ct < leg || ct > leg + .7;
-    if (ct < 2 * leg + .7) at = ct < leg ? L.walk * (1 - ct / leg) : Math.max(0, ct - leg - .7) / leg * L.walk;
-    o = {step: walk ? (t * 2.2) % 1 : null, look: ct < leg ? back : walk ? away : [0, 0], arms: loaded ? [[[-6, -2.4], [-4.6, -6.6]], [[6, -2.4], [4.6, -6.6]]] : null,
-      item: loaded ? (c, q) => { cubeIso(c, 0, -15.4, 5.6, 5, CARD); line(c, q, [[-2.8, -16.8], [2.8, -14]], .7, K.tape); } : null};
+    const [i, j, l] = SLOTS[n], step = (t * 4) % 1, onBack = bob => { const [x, y] = onPath(X); return [x - 10, y - 10, 26 + bob]; };
+    if (ct < wn) { X = L.off + (L.stops[n] - L.off) * ct / wn; o = {step, look: [1, 0]}; box = onBack(.8 * Math.sin(Math.PI * step)); } // the box bobs once a step
+    else if (ct < wn + STOP) { // lift it off its back, over and down onto the slot, then let go
+      X = L.stops[n]; o = {look: [1, -.3]};
+      const e = ease((ct - wn - .25) / .8), a = onBack(0), b = [qx0 + i + .5, qy0 + j + .5, 4 + l * 10];
+      if (ct < wn + 1.05) box = a.map((v, k) => v + (b[k] - v) * e + (k === 2 ? 5 * Math.sin(Math.PI * e) : 0));
+    } else if (ct < 2 * wn + STOP) { X = L.stops[n] - (L.stops[n] - L.off) * (ct - wn - STOP) / wn; o = {step, look: [-1, 0]}; }
   } else {
-    const u = Math.max(0, td - leg) / 6; // 5 world units a second over 30, there and back
-    at = Math.max(0, 1 - td / leg) * L.walk; sd = (1 - Math.abs(u % 2 - 1)) * 30;
-    o = {step: (t * (td < leg ? 2.2 : 1.4)) % 1, look: td < leg ? back : [u % 2 < 1 ? -1 : 1, .5], arms: [null, [[8, 1], [6.6, -1]]], item: (c, q) => sweep(c, q, Math.sin(t * 7) * 1.4, t)};
+    const X0 = L.stops[2], w = (X0 - L.off) / SPEED, u = Math.max(0, td - w) / 6; // sweeps 30 world units, there and back, at 5 a second
+    X = td < w ? L.off + (X0 - L.off) * td / w : X0 - (1 - Math.abs(u % 2 - 1)) * 30 * Math.SQRT2;
+    o = {step: (t * (td < w ? 4 : 1.4)) % 1, look: td < w ? [1, 0] : [u % 2 < 1 ? -1 : 1, .5], arms: [null, [[8, 1], [6.6, -1]]], item: (c, q) => sweep(c, q, Math.sin(t * 7) * 1.4, t)};
   }
-  if (at !== null) {
-    const cw = [L.drop[0] + ux * at - sd * .7071, L.drop[1] + uy * at + sd * .7071];
-    add(cw[0] + cw[1], () => {
-      const [cx, cy] = iso(...cw);
-      smooth(c => shade(c, ...cw, 0, 13, .35));
-      crew(cx, cy, {fan: 0, ...o}, [...SPIDER, ...CARD, K.tape]);
+  if (X !== null) {
+    const cw = onPath(X);
+    add(PATH, () => {
+      const [cx, cy] = iso(...cw), su = (x, y, z) => { const [hx, hy] = iso(x, y, z); return [(hx - cx) / ZS, (hy - cy) / ZS + 8]; };
+      smooth(c => { shade(c, ...cw, 0, 13, .35); if (box) carton(c, ...box, 12, 10); }); // the box is behind the spider: on its back, or on the way to the slot
+      if (box) o.arms = [reach(-1, su(box[0], box[1] + 12, box[2] + 4)), reach(1, su(box[0] + 12, box[1], box[2] + 4))]; // its front legs on the box's sides
+      crew(cx, cy, {fan: 0, skin: CREW.carry, ...o}, [P.red]);
     });
   }
   // the plan, and the foreman who keeps checking it and shows off its fan when the work is right
@@ -730,7 +812,7 @@ function draw(t) {
   add(ox + oy, () => {
     const [sx, sy] = iso(ox, oy);
     smooth(c => shade(c, ox, oy, 0, 13, .35));
-    crew(sx, sy, {hat: true, fan, flip: L.flip, look: point ? [-1, -1] : [1, -1], arms: [point ? [[-7.6, -1.6], [-11, -4]] : [[-6.6, 0], [-9, 1.4]], fan > .5 ? [[7, -3], [9, -8.6]] : null],
+    crew(sx, sy, {hat: true, fan, flip: L.flip, skin: CREW.fore, look: point ? [-1, -1] : [1, -1], arms: [point ? [[-7.6, -1.6], [-11, -4]] : [[-6.6, 0], [-9, 1.4]], fan > .5 ? [[7, -3], [9, -8.6]] : null],
       palp: Math.sin(t * 7) > .9 ? .6 : 0, item: (c, q) => point ? line(c, q, [[-11, -4], [-17, -9]], .8, K.wood) : line(c, q, [[-9, 1.4], [-12, 8]], .8, K.wood)});
   });
   items.sort((a, b) => a.d - b.d).forEach(it => it.fn());
